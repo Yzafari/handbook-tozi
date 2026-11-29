@@ -68,7 +68,9 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - run: npm ci
+      - name: Set npm registry to official
+        run: npm config set registry https://registry.npmjs.org/
+      - run: npm install
       - run: npm run typecheck
       - run: npm test
 
