@@ -172,7 +172,7 @@ export default function VoltageDropScreen() {
             <SegmentedControl
               options={NETWORK_OPTIONS}
               selectedValue={networkType}
-              onChange={setNetworkType}
+              onChange={(value) => setNetworkType(value as NetworkType)}
             />
           </View>
 
@@ -181,7 +181,7 @@ export default function VoltageDropScreen() {
             <SegmentedControl
               options={METHOD_OPTIONS}
               selectedValue={installationMethod}
-              onChange={setInstallationMethod}
+              onChange={(value) => setInstallationMethod(value as InstallationMethod)}
             />
           </View>
 
@@ -190,7 +190,7 @@ export default function VoltageDropScreen() {
             <SegmentedControl
               options={MATERIAL_OPTIONS}
               selectedValue={conductorMaterial}
-              onChange={setConductorMaterial}
+              onChange={(value) => setConductorMaterial(value as ConductorMaterial)}
             />
           </View>
 
