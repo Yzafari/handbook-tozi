@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '../../config/database.js';
 import { AppError } from '../../utils/response.util.js';
+import { createNotification } from '../../services/notification.service.js';
+import logger from '../../utils/logger.util.js';
 
 const PROJECT_SELECT = {
   id: true,
@@ -1075,6 +1077,7 @@ async function getActiveConversationAccess({ db, projectId, userId }) {
   return project.conversation.id;
 }
 
+
 export async function sendConversationMessage({
   projectId,
   userId,
@@ -1090,14 +1093,15 @@ export async function sendConversationMessage({
     );
   }
 
-  return prisma.$transaction(async (tx) => {
+  // مرحله اول: ثبت پیام در تراکنش مستقل
+  const message = await prisma.$transaction(async (tx) => {
     const conversationId = await getActiveConversationAccess({
       db: tx,
       projectId,
       userId,
     });
 
-    const message = await tx.conversationMessage.create({
+    return tx.conversationMessage.create({
       data: {
         conversationId,
         senderId: userId,
@@ -1120,10 +1124,74 @@ export async function sendConversationMessage({
         },
       },
     });
-
-    return message;
   });
+
+  // مرحله دوم: ارسال اعلان پس از موفقیت تراکنش پیام
+  // شکست اعلان نباید باعث شکست ارسال پیام شود.
+  try {
+    const [project, recipients] = await Promise.all([
+      prisma.project.findUnique({
+        where: {
+          id: projectId,
+        },
+        select: {
+          name: true,
+        },
+      }),
+
+      prisma.conversationMember.findMany({
+        where: {
+          conversationId: message.conversationId,
+          status: 'ACTIVE',
+          userId: {
+            not: userId,
+          },
+          user: {
+            is: {
+              isActive: true,
+              projectMemberships: {
+                some: {
+                  projectId,
+                  status: 'ACTIVE',
+                },
+              },
+            },
+          },
+        },
+        select: {
+          userId: true,
+        },
+      }),
+    ]);
+
+    const title = project?.name
+      ? `پیام جدید در پروژه ${project.name}`
+      : 'پیام جدید در گفت‌وگوی پروژه';
+
+    const body = `${message.sender.name || 'یکی از اعضای پروژه'} پیام جدیدی در گفت‌وگو ارسال کرد.`;
+
+    for (const recipient of recipients) {
+      await createNotification({
+        userId: recipient.userId,
+        type: 'PROJECT_MESSAGE',
+        title,
+        body,
+      });
+    }
+  } catch (error) {
+    logger.error(
+      'Project conversation notification dispatch failed',
+      {
+        projectId,
+        messageId: message.id,
+        error: error?.message,
+      }
+    );
+  }
+
+  return message;
 }
+
 
 export async function listConversationMessages({
   projectId,
