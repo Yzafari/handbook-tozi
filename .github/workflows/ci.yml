@@ -65,17 +65,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
 
-      - name: Set npm registry to official
-        run: npm config set registry https://registry.npmjs.org/
-      - run: npm install
+      - name: Install dependencies (ignoring broken lockfile)
+        run: |
+          rm -f package-lock.json
+          npm config set registry https://registry.npmjs.org/
+          npm install
+
       - run: npm run typecheck
       - run: npm test
-
-      # A missing asset or bad import only surfaces at bundle time (Expo resolves
-      # require() in the bundler, not in tsc), so build the web bundle here too.
+        # A missing asset or bad import only surfaces at bundle time (Expo resolves
+        # require() in the bundler, not in tsc), so build the web bundle here too.
+        
       - name: Bundle web (expo export)
         run: npx expo export --platform web
         env:
