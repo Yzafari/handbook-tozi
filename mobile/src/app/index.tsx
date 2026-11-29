@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  BookOpen, Briefcase, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Gavel, Headset,
+  Bell, BookOpen, Briefcase, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Gavel, Headset,
   MessageCircle, Network, Receipt, Search, Settings, ShieldCheck, Store, TowerControl, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -79,18 +79,32 @@ export default function HomeScreen() {
               <Text style={s.brandName}>{t('appName')}</Text>
             </View>
             <View style={s.heroActions}>
-              {!user && (
-                <Pressable style={s.authBtn} onPress={() => router.push('/login')} accessibilityRole="button" accessibilityLabel={t('authAction')} hitSlop={6}>
-                  <Text style={s.authBtnText}>{t('authAction')}</Text>
-                </Pressable>
-              )}
-              <Pressable style={s.heroIconBtn} onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel={t('settings')} hitSlop={6}>
-                <Settings size={18} color="#FFFFFF" />
-              </Pressable>
-              <Pressable style={s.avatar} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel={t('profile')}>
-                <Text style={s.avatarText}>{getJobRoleAvatar(user?.jobRole)}</Text>
-              </Pressable>
-            </View>
+			  {!user && (
+				<Pressable style={s.authBtn} onPress={() => router.push('/login')} accessibilityRole="button" accessibilityLabel={t('authAction')} hitSlop={6}>
+				  <Text style={s.authBtnText}>{t('authAction')}</Text>
+				</Pressable>
+			  )}
+
+			  {user && (
+				<Pressable
+				  style={s.heroIconBtn}
+				  onPress={() => router.push('/notifications' as Href)}
+				  accessibilityRole="button"
+				  accessibilityLabel={t('notifications')}
+				  hitSlop={6}
+				>
+				  <Bell size={18} color="#FFFFFF" />
+				</Pressable>
+			  )}
+
+			  <Pressable style={s.heroIconBtn} onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel={t('settings')} hitSlop={6}>
+				<Settings size={18} color="#FFFFFF" />
+			  </Pressable>
+
+			  <Pressable style={s.avatar} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel={t('profile')}>
+				<Text style={s.avatarText}>{getJobRoleAvatar(user?.jobRole)}</Text>
+			  </Pressable>
+			</View>
           </View>
           <Text style={s.headline}>{headline}</Text>
         </Backdrop>
