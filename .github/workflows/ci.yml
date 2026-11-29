@@ -63,7 +63,7 @@ jobs:
       - name: Install dependencies
         run: |
           rm -f package-lock.json
-          npm install --registry=https://registry.npmjs.org/
+          npm install --legacy-peer-deps --registry=https://registry.npmjs.org/
       - run: npm run typecheck
       - run: npm test
       - name: Bundle web (expo export)
