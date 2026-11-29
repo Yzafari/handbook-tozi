@@ -328,7 +328,13 @@ export type ShadowToken = Pick<
 >;
 
 const lightShadows: Record<ShadowLevel, ShadowToken> = {
-  none: {} as ShadowToken,
+  none: {
+    shadowColor: lightColors.shadow,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
   sm: {
     shadowColor: lightColors.shadow,
     shadowOffset: { width: 0, height: 1 },
@@ -360,7 +366,13 @@ const lightShadows: Record<ShadowLevel, ShadowToken> = {
 };
 
 const darkShadows: Record<ShadowLevel, ShadowToken> = {
-  none: {} as ShadowToken,
+  none: {
+    shadowColor: darkColors.shadow,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
   sm: {
     shadowColor: darkColors.shadow,
     shadowOffset: { width: 0, height: 1 },
