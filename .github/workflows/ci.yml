@@ -66,11 +66,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies (ignoring broken lockfile)
+      - name: Install dependencies (forcing official registry)
         run: |
           rm -f package-lock.json
-          npm config set registry https://registry.npmjs.org/
-          npm install
+          npm install --registry=https://registry.npmjs.org/
 
       - run: npm run typecheck
       - run: npm test
