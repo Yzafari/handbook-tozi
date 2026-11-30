@@ -20,7 +20,7 @@ function ErrorFallback({ error, onRetry }: ErrorFallbackProps) {
       return;
     }
 
-    router.replace('/tools');
+    router.replace('/technical-tools');
   };
 
   return (

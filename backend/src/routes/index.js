@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { ok } from '../utils/response.util.js';
-import { paymentLimiter } from '../middlewares/rateLimit.middleware.js';
 import authRoutes from './auth.routes.js';
 import userRoutes from './user.routes.js';
 import planRoutes from './plan.routes.js';
@@ -18,7 +17,7 @@ router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/plans', planRoutes);
 router.use('/subscriptions', subscriptionRoutes);
-router.use('/payment', paymentLimiter, paymentRoutes);
+router.use('/payment', paymentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);
 

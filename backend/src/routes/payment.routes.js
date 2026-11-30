@@ -3,6 +3,7 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
 import { createPaymentSchema } from '../validators/payment.validator.js';
 import * as paymentController from '../controllers/payment.controller.js';
+import { paymentLimiter } from '../middlewares/rateLimit.middleware.js';
 
 const router = express.Router();
 
@@ -15,6 +16,7 @@ router.use(authenticate);
 
 router.post(
   '/request',
+  paymentLimiter,
   validate({ body: createPaymentSchema }),
   paymentController.requestPayment
 );
