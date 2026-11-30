@@ -7,8 +7,21 @@ async function getClient() {
   const url = process.env.REDIS_URL;
   if (!url || Date.now() < disabledUntil) return null;
   if (!clientPromise) {
-    const client = createClient({ url, socket: { connectTimeout: 1200, reconnectStrategy: retries => retries > 1 ? false : 100 } });
+    let everConnected = false;
+    const client = createClient({
+      url,
+      // Fail fast while reconnecting so requests fall back to the local limiter.
+      disableOfflineQueue: true,
+      socket: {
+        connectTimeout: 1200,
+        // First connect: give up quickly. After a successful connect: keep retrying forever.
+        reconnectStrategy: retries =>
+          everConnected ? Math.min(100 * 2 ** retries, 3000) : retries > 1 ? false : 100,
+      },
+    });
+    client.on('ready', () => { everConnected = true; });
     client.on('error', error => process.stderr.write(`[redis-cache] ${error?.message || error}\n`));
+    client.on('end', () => { if (clientPromise) clientPromise = null; });
     clientPromise = client.connect().then(() => client).catch(error => {
       process.stderr.write(`[redis-cache] connection unavailable: ${error?.message || error}\n`);
       clientPromise = null;

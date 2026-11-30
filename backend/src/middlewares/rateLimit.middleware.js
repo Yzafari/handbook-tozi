@@ -21,7 +21,9 @@ function jsonLimiter({ name, windowMs, max, message }) {
 const globalLimiter = jsonLimiter({
   name: 'global',
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // limit each IP to 300 requests per windowMs
+  // Mobile users share carrier NAT addresses, so this is a per-IP abuse guard,
+  // not a per-user quota. Tune with the load test in tests/load/search.js.
+  max: Number(process.env.RATE_LIMIT_GLOBAL_MAX) || 3000,
   message: 'Too many requests, please try again later',
 });
 
