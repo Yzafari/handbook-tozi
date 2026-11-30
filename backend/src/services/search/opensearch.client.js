@@ -156,9 +156,10 @@ export async function searchIndexedDocuments({ query, cursor, limit = 20, filter
         should: [
           { match_phrase: { title: { query, boost: 6 } } },
           { match_phrase: { content: { query, boost: 2.5 } } },
+          { match_phrase_prefix: { title: { query, boost: 4, max_expansions: 30 } } },
           { match: { title: { query, boost: 3, fuzziness: 'AUTO' } } },
-          { match: { description: { query, boost: 1.5 } } },
-          { match: { content: { query, boost: 1 } } },
+          { match: { description: { query, boost: 1.5, minimum_should_match: '2<70%' } } },
+          { match: { content: { query, boost: 1, minimum_should_match: '2<70%' } } },
         ],
         minimum_should_match: 1,
         filter: [
