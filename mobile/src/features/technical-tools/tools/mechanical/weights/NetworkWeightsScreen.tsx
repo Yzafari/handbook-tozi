@@ -16,7 +16,7 @@ import { ChoiceChips, type Choice } from '../../../components/ChoiceChips';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { printToolReport } from '../../../services/pdfReport.service';
-import { exportCsvFile } from '../../../services/csvReport.service';
+import { useCsvExport } from '../../../hooks/useCsvExport';
 import {
   listWeightsHistory,
   loadWeightDraft,
@@ -136,11 +136,11 @@ export default function NetworkWeightsScreen() {
 
   const [items, setItems] = useState<WeightLineItem[]>([]);
   const [error, setError] = useState('');
+  const { csvBusy, exportCsv } = useCsvExport(setError);
   const [notice, setNotice] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const [history, setHistory] = useState<WeightHistoryEntry[]>([]);
   const [historyBusy, setHistoryBusy] = useState(false);
-  const [csvBusy, setCsvBusy] = useState(false);
 
   const isGalvanized = galvanize === 'yes';
 
@@ -395,35 +395,13 @@ export default function NetworkWeightsScreen() {
     }
   };
 
-  const exportCsv = async () => {
-    if (!items.length || csvBusy) return;
+  const handleCsv = () => {
+    if (!items.length) return;
 
-    setCsvBusy(true);
-    try {
-      const stamp = new Date();
-      const pad = (value: number) => String(value).padStart(2, '0');
-      const fileName = `network-weights-${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(
-        stamp.getDate()
-      )}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}.csv`;
-
-      const result = await exportCsvFile(
-        fileName,
-        buildWeightsCsv(items, { title: 'گزارش وزن و حجم متعلقات شبکه توزیع', generatedAt: stamp })
-      );
-
-      setNotice(
-        result === 'downloaded'
-          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
-          : result === 'shared'
-            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
-            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
-      );
-      setError('');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.');
-    } finally {
-      setCsvBusy(false);
-    }
+    setError('');
+    void exportCsv('network-weights', (stamp) =>
+      buildWeightsCsv(items, { title: 'گزارش وزن و حجم متعلقات شبکه توزیع', generatedAt: stamp })
+    );
   };
 
   const galvanizeControl = (
@@ -750,7 +728,7 @@ export default function NetworkWeightsScreen() {
             accessibilityRole="button"
             accessibilityLabel="خروجی اکسل (CSV) فهرست"
             onPress={() => {
-              void exportCsv();
+              handleCsv();
             }}
             className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
             style={{ opacity: items.length && !csvBusy ? 1 : 0.5 }}
