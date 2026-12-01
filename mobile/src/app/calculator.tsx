@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Line, Polyline } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight, Delete, History, RefreshCw } from 'lucide-react-native';
 import { useAuth } from '../core/auth/AuthContext';
 import { evaluateExpression, formatCalculatorResult } from '../core/calculations/expression';
-import { listCalculations, saveCalculation } from '../core/offline/repository';
+import {
+  loadCalculatorHistory,
+  saveCalculatorHistory,
+} from '../features/technical-tools/services/calculator-history.service';
 import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi, NAVY, type Ui } from '../core/theme/gridhandUi';
@@ -26,6 +30,12 @@ function toRadians(expression: string): string {
     (_match, fn: string, arg: string) => `${fn}((${arg})*pi/180)`);
 }
 type Complex = { re: number; im: number };
+
+type GraphFunction = { id: string; expression: string; color: string };
+type GraphSeries = { id: string; expression: string; color: string; values: number[] };
+
+const GRAPH_COLORS = ['#18D68C', '#3B9EFF', '#FFC21A', '#FF7A9A', '#B79CFF'];
+const GRAPH_SAMPLES = 120;
 
 const ROWS = [
   ['C', '⌫', '%', '÷'],
@@ -151,13 +161,15 @@ export default function CalculatorScreen() {
   const [toUnit, setToUnit] = useState(1);
   const [conversionInput, setConversionInput] = useState('1');
 
-  const [graphExpression, setGraphExpression] = useState('sin(x)');
+  const [graphFunctions, setGraphFunctions] = useState<GraphFunction[]>([
+    { id: 'graph-1', expression: 'sin(x)', color: GRAPH_COLORS[0] },
+  ]);
   const [graphRange, setGraphRange] = useState('10');
-  const [graphPoints, setGraphPoints] = useState<number[]>([]);
+  const [graphSeries, setGraphSeries] = useState<GraphSeries[]>([]);
   const [graphError, setGraphError] = useState('');
 
   const loadHistory = useCallback(async () => {
-    const items = await listCalculations(userId).catch(() => []);
+    const items = await loadCalculatorHistory(userId).catch(() => []);
     setHistory(items.slice(0, 8) as CalculationEntry[]);
   }, [userId]);
 
@@ -206,13 +218,7 @@ export default function CalculatorScreen() {
       setResult(formatDisplay(value));
       setError('');
 
-      await saveCalculation({
-        userId,
-        calculatorId: 'general',
-        formulaVersion: '1.0.0',
-        inputs: { expression, angleMode, notation },
-        result: { value },
-      }).catch(() => {});
+      await saveCalculatorHistory(userId, { expression, angleMode, notation, value }).catch(() => {});
 
       await loadHistory();
     } catch (e: any) {
@@ -247,22 +253,37 @@ export default function CalculatorScreen() {
       if (!Number.isFinite(range) || range <= 0 || range > 100000) {
         throw new Error('بازه نمودار باید عددی مثبت باشد');
       }
-      const values: number[] = [];
-      for (let i = 0; i <= 40; i++) {
-        const x = -range + (2 * range * i / 40);
-        const formula = graphExpression.replace(/\bx\b/gi, `(${x})`);
-        values.push(evaluateExpression(angleMode === 'RAD' ? fromFa(formula) : toRadians(fromFa(formula))));
-      }
-      if (values.some(value => !Number.isFinite(value))) {
-        throw new Error('نمودار شامل مقدار نامعتبر است');
-      }
-      setGraphPoints(values);
+
+      const active = graphFunctions.filter(item => item.expression.trim());
+      if (!active.length) throw new Error('حداقل یک تابع برای رسم وارد کنید');
+
+      const series = active.map(item => {
+        const values: number[] = [];
+        for (let i = 0; i <= GRAPH_SAMPLES; i++) {
+          const x = -range + (2 * range * i / GRAPH_SAMPLES);
+          const formula = item.expression.replace(/\bx\b/gi, `(${x})`);
+          const value = evaluateExpression(angleMode === 'RAD' ? fromFa(formula) : toRadians(fromFa(formula)));
+          if (!Number.isFinite(value)) {
+            throw new Error(`تابع ${item.expression.trim()} در این بازه مقدار نامعتبر دارد`);
+          }
+          values.push(value);
+        }
+        return { id: item.id, expression: item.expression.trim(), color: item.color, values };
+      });
+
+      setGraphSeries(series);
       setGraphError('');
     } catch (e: any) {
-      setGraphPoints([]);
+      setGraphSeries([]);
       setGraphError(e?.message || 'رسم نمودار ناموفق بود');
     }
   };
+
+  // Key widths come from the keypad's own measured layout, not from the
+  // window width, so padding, side panels and tablets are all accounted for.
+  // Until the first measurement the keys keep an equal-share fallback.
+  const [keypadWidth, setKeypadWidth] = useState(0);
+  const keyWidth = keypadWidth > 0 ? Math.max(40, Math.floor((keypadWidth - 3 * 9) / 4)) : 0;
 
   const BackIcon = isRTL ? ChevronRight : ChevronLeft;
   const shown = result ?? preview;
@@ -333,7 +354,13 @@ export default function CalculatorScreen() {
               ))}
             </View>
 
-            <View style={s.keypad}>
+            <View
+              style={s.keypad}
+              onLayout={event => {
+                const measured = Math.floor(event.nativeEvent.layout.width);
+                if (measured > 0 && measured !== keypadWidth) setKeypadWidth(measured);
+              }}
+            >
               {ROWS.map((row, index) => (
                 <View key={index} style={s.keyRow}>
                   {row.map(key => {
@@ -345,7 +372,8 @@ export default function CalculatorScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={isDel ? 'delete' : key}
                         style={({ pressed }) => [
-                          s.key, op && s.keyOp, isClear && s.keyClear, isDel && s.keyDel,
+                          s.key, keyWidth > 0 ? { width: keyWidth } : s.keyFallback,
+                          op && s.keyOp, isClear && s.keyClear, isDel && s.keyDel,
                           pressed && { opacity: 0.7, transform: [{ scale: 0.96 }] },
                         ]}>
                         {isDel
@@ -451,34 +479,72 @@ export default function CalculatorScreen() {
 
         {tab === 'Graph' && (
           <View style={s.panel}>
-            <Text style={s.panelTitle}>نمودار تابع</Text>
-            <Text style={s.help}>متغیر x را در عبارت وارد کنید؛ مانند sin(x) یا x^2</Text>
-            <Text style={s.fieldLabel}>تابع y =</Text>
-            <TextInput value={graphExpression} onChangeText={setGraphExpression} style={s.input} autoCapitalize="none" />
+            <Text style={s.panelTitle}>نمودار توابع</Text>
+            <Text style={s.help}>
+              متغیر x را در عبارت وارد کنید؛ مانند sin(x) یا x^2. هر تعداد تابع (تا پنج) روی همان بازه رسم می‌شود.
+            </Text>
+
+            {graphFunctions.map((item, index) => (
+              <View key={item.id} style={s.graphRow}>
+                <View style={[s.graphSwatch, { backgroundColor: item.color }]} />
+                <TextInput
+                  value={item.expression}
+                  onChangeText={value =>
+                    setGraphFunctions(list =>
+                      list.map(entry => (entry.id === item.id ? { ...entry, expression: value } : entry))
+                    )
+                  }
+                  style={[s.input, s.graphInput]}
+                  autoCapitalize="none"
+                  placeholder={`تابع ${index + 1}`}
+                  accessibilityLabel={`تابع ${index + 1}`}
+                />
+                <Pressable
+                  onPress={() => setGraphFunctions(list => list.filter(entry => entry.id !== item.id))}
+                  disabled={graphFunctions.length <= 1}
+                  style={[s.graphRemove, graphFunctions.length <= 1 && { opacity: 0.35 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`حذف تابع ${index + 1}`}
+                >
+                  <Delete size={18} color={ui.muted} />
+                </Pressable>
+              </View>
+            ))}
+
+            <Pressable
+              onPress={() =>
+                setGraphFunctions(list =>
+                  list.length >= GRAPH_COLORS.length
+                    ? list
+                    : [...list, { id: `graph-${Date.now()}`, expression: '', color: GRAPH_COLORS[list.length] }]
+                )
+              }
+              disabled={graphFunctions.length >= GRAPH_COLORS.length}
+              style={[s.graphAdd, graphFunctions.length >= GRAPH_COLORS.length && { opacity: 0.4 }]}
+              accessibilityRole="button"
+              accessibilityLabel="افزودن تابع"
+            >
+              <Text style={s.graphAddText}>افزودن تابع</Text>
+            </Pressable>
+
             <Text style={s.fieldLabel}>بازه مثبت و منفی محور x</Text>
             <TextInput value={graphRange} onChangeText={setGraphRange} keyboardType="decimal-pad" style={s.input} />
             <Pressable onPress={runGraph} style={s.primaryButton}>
               <Text style={s.primaryText}>رسم نمودار</Text>
             </Pressable>
             {!!graphError && <Text style={s.errorPlain}>{graphError}</Text>}
-            {graphPoints.length > 0 && (
+            {graphSeries.length > 0 && (
               <>
-                <View style={s.graph}>
-                  {graphPoints.map((value, index) => {
-                    const finiteValues = graphPoints.filter(Number.isFinite);
-                    const min = Math.min(...finiteValues);
-                    const max = Math.max(...finiteValues);
-                    const spread = max - min || 1;
-                    const y = 100 - ((value - min) / spread) * 90;
-                    return (
-                      <View key={index} style={[s.graphPoint, {
-                        left: `${index / (graphPoints.length - 1) * 100}%`,
-                        top: `${y}%`,
-                      }]} />
-                    );
-                  })}
+                <GraphChart series={graphSeries} gridColor={ui.border} axisColor={ui.muted} background={ui.surfaceAlt} />
+                <View style={s.legend}>
+                  {graphSeries.map(item => (
+                    <View key={item.id} style={s.legendRow}>
+                      <View style={[s.graphSwatch, { backgroundColor: item.color }]} />
+                      <Text style={s.legendLabel} numberOfLines={1}>y = {item.expression}</Text>
+                    </View>
+                  ))}
                 </View>
-                <Text style={s.help}>محور عمودی بر اساس حداقل و حداکثر مقادیر محاسبه‌شده مقیاس‌بندی شده است.</Text>
+                <Text style={s.help}>محور عمودی بر اساس کمینه و بیشینهٔ همهٔ توابع در همین بازه مقیاس‌بندی شده است.</Text>
               </>
             )}
           </View>
@@ -490,6 +556,57 @@ export default function CalculatorScreen() {
 
 function calculateComplexValues(a: Complex, b: Complex, operation: string): Complex {
   return calculateComplex(a, b, operation);
+}
+
+/** Plots every drawn function of the graph tab against the shared x range. */
+function GraphChart({ series, gridColor, axisColor, background }: {
+  series: GraphSeries[];
+  gridColor: string;
+  axisColor: string;
+  background: string;
+}) {
+  const [width, setWidth] = useState(320);
+  const height = 190;
+  const pad = 8;
+
+  const values = series.flatMap(item => item.values).filter(Number.isFinite);
+  const min = values.length ? Math.min(...values) : -1;
+  const max = values.length ? Math.max(...values) : 1;
+  const span = max - min || 1;
+  const count = series[0]?.values.length ?? 0;
+
+  const x = (index: number) => pad + (index / Math.max(count - 1, 1)) * (width - pad * 2);
+  const y = (value: number) => pad + ((max - value) / span) * (height - pad * 2);
+  const zeroY = min <= 0 && max >= 0 ? y(0) : null;
+
+  return (
+    <View
+      onLayout={event => setWidth(Math.max(120, event.nativeEvent.layout.width))}
+      style={{ height, marginTop: 12, borderRadius: 14, backgroundColor: background, borderWidth: 1, borderColor: gridColor, overflow: 'hidden' }}
+    >
+      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+        {[0, 0.25, 0.5, 0.75, 1].map(ratio => {
+          const lineY = pad + ratio * (height - pad * 2);
+          return (
+            <Line key={ratio} x1={pad} y1={lineY} x2={width - pad} y2={lineY} stroke={gridColor} strokeWidth={0.7} />
+          );
+        })}
+        <Line x1={width / 2} y1={pad} x2={width / 2} y2={height - pad} stroke={gridColor} strokeWidth={0.7} />
+        {zeroY !== null ? (
+          <Line x1={pad} y1={zeroY} x2={width - pad} y2={zeroY} stroke={axisColor} strokeWidth={1} />
+        ) : null}
+        {series.map(item => (
+          <Polyline
+            key={item.id}
+            points={item.values.map((value, index) => `${x(index).toFixed(2)},${y(value).toFixed(2)}`).join(' ')}
+            fill="none"
+            stroke={item.color}
+            strokeWidth={2}
+          />
+        ))}
+      </Svg>
+    </View>
+  );
 }
 
 const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right') => StyleSheet.create({
@@ -517,22 +634,22 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   functionKey: { flex: 1, minHeight: 40, borderRadius: 11, backgroundColor: ui.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   functionText: { color: ui.blue, fontSize: 12, fontWeight: '700' },
   keypad: {
-    width: '100%',
+    alignItems: 'center',
     alignSelf: 'stretch',
     marginTop: 12,
     gap: 9,
   },
   keyRow: {
-    width: '100%',
-    alignSelf: 'stretch',
     flexDirection: 'row',
     gap: 9,
   },
-  key: {
+  keyFallback: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
+  },
+  key: {
     height: 58,
     borderRadius: 17,
     backgroundColor: ui.surfaceAlt, // تغییر رنگ برای واضح دیده شدن دکمه‌ها
@@ -578,6 +695,13 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   chipActive: { backgroundColor: ui.accentSoft, borderColor: ui.accent },
   chipText: { color: ui.muted, fontSize: 11, fontWeight: '700' },
   chipTextActive: { color: ui.accent },
-  graph: { height: 190, marginTop: 12, borderRadius: 14, backgroundColor: ui.surfaceAlt, borderWidth: 1, borderColor: ui.border, overflow: 'hidden', position: 'relative' },
-  graphPoint: { position: 'absolute', width: 5, height: 5, borderRadius: 3, backgroundColor: ui.accent, marginLeft: -2.5, marginTop: -2.5 },
+  graphRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  graphSwatch: { width: 12, height: 12, borderRadius: 3 },
+  graphInput: { flex: 1 },
+  graphRemove: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  graphAdd: { borderRadius: 11, borderWidth: 1, borderStyle: 'dashed', borderColor: ui.border, paddingVertical: 9, alignItems: 'center' },
+  graphAddText: { color: ui.blue, fontSize: 11, fontWeight: '800' },
+  legend: { gap: 4, marginTop: 8 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  legendLabel: { flex: 1, color: ui.muted, fontSize: 11, textAlign: 'left', writingDirection: 'ltr' },
 });

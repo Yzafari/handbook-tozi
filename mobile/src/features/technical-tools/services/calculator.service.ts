@@ -13,8 +13,8 @@ export type VoltageDropInputs = {
   crossSection: number;
   /** Phase-to-neutral voltage for single-phase, line-to-line voltage for three-phase (V). */
   voltage: number;
-  /** cos φ of the load. */
-  powerFactor: number;
+  /** cos φ of the load; defaults to 1 when omitted. */
+  powerFactor?: number;
   phase: VoltageDropPhase;
   material: VoltageDropMaterial;
   method: VoltageDropMethod;
@@ -71,7 +71,8 @@ function assertPositive(value: number, message: string): void {
  * ΔV% = ΔV / V × 100, with V = U0 for single-phase and U (line-to-line) for three-phase.
  */
 export function calculateVoltageDrop(inputs: VoltageDropInputs): VoltageDropResult {
-  const { current, length, crossSection, voltage, powerFactor, phase, material, method } = inputs;
+  const { current, length, crossSection, voltage, phase, material, method } = inputs;
+  const powerFactor = inputs.powerFactor ?? 1;
 
   assertPositive(current, 'جریان عبوری باید عددی بزرگ‌تر از صفر باشد.');
   assertPositive(length, 'طول مسیر باید عددی بزرگ‌تر از صفر باشد.');

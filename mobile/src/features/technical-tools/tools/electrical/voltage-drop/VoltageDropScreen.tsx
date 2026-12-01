@@ -19,6 +19,7 @@ import {
   type VoltageDropResult,
 } from '../../../services/calculator.service';
 import { saveCalculationHistory } from '../../../services/history.service';
+import { parseNumber, readOptionalNumber } from '../../../utils/numberInput';
 import { useTheme } from '../../../../../core/theme/ThemeContext';
 
 type NetworkType = 'single' | 'three';
@@ -40,30 +41,7 @@ const MATERIAL_OPTIONS: { label: string; value: ConductorMaterial }[] = [
   { label: 'آلومینیوم', value: 'aluminum' },
 ];
 
-const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
-const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
-/**
- * Converts Persian/Arabic-Indic digits and the Arabic decimal separator
- * into a plain Latin number string so `Number()` can parse it.
- */
-function normalizeNumericInput(value: string): string {
-  return value
-    .replace(/[۰-۹]/g, (digit) => String(PERSIAN_DIGITS.indexOf(digit)))
-    .replace(/[٠-٩]/g, (digit) => String(ARABIC_DIGITS.indexOf(digit)))
-    .replace(/٫/g, '.')
-    .replace(/\s/g, '');
-}
-
-function parseNumber(value: string): number | null {
-  const normalized = normalizeNumericInput(value);
-
-  if (!normalized) return null;
-
-  const parsed = Number(normalized);
-
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 export default function VoltageDropScreen() {
   const router = useRouter();
@@ -75,6 +53,7 @@ export default function VoltageDropScreen() {
 
   const [current, setCurrent] = useState<string>('');
   const [length, setLength] = useState<string>('');
+  const [crossSection, setCrossSection] = useState<string>('');
   const [voltage, setVoltage] = useState<string>('');
   const [powerFactor, setPowerFactor] = useState<string>('');
 
@@ -83,26 +62,36 @@ export default function VoltageDropScreen() {
   // Any input change invalidates the previously displayed result.
   useEffect(() => {
     setResult(null);
-  }, [current, length, voltage, powerFactor, networkType, installationMethod, conductorMaterial]);
+  }, [current, length, crossSection, voltage, powerFactor, networkType, installationMethod, conductorMaterial]);
 
   const handleCalculate = async () => {
     const currentValue = parseNumber(current);
     const lengthValue = parseNumber(length);
+    const crossSectionValue = parseNumber(crossSection);
     const voltageValue = parseNumber(voltage);
-    const powerFactorValue = parseNumber(powerFactor);
+    const powerFactorField = readOptionalNumber(powerFactor);
 
     if (
       currentValue === null ||
       lengthValue === null ||
+      crossSectionValue === null ||
       voltageValue === null ||
-      powerFactorValue === null
+      !powerFactorField.ok
     ) {
-      Alert.alert('ورودی نامعتبر', 'لطفاً همه مقادیر را به صورت عددی وارد کنید.');
+      Alert.alert(
+        'ورودی نامعتبر',
+        'جریان، طول مسیر، سطح مقطع و ولتاژ را عددی وارد کنید و ضریب توان، اگر وارد می‌شود، عددی باشد.'
+      );
       return;
     }
 
-    if (currentValue <= 0 || lengthValue <= 0 || voltageValue <= 0) {
-      Alert.alert('ورودی نامعتبر', 'جریان، طول مسیر و ولتاژ باید بزرگ‌تر از صفر باشند.');
+    const powerFactorValue = powerFactorField.value ?? 1;
+
+    if (currentValue <= 0 || lengthValue <= 0 || crossSectionValue <= 0 || voltageValue <= 0) {
+      Alert.alert(
+        'ورودی نامعتبر',
+        'جریان، طول مسیر، سطح مقطع و ولتاژ باید بزرگ‌تر از صفر باشند.'
+      );
       return;
     }
 
@@ -114,6 +103,7 @@ export default function VoltageDropScreen() {
     const inputs = {
       current: currentValue,
       length: lengthValue,
+      crossSection: crossSectionValue,
       voltage: voltageValue,
       powerFactor: powerFactorValue,
       phase: networkType,
@@ -223,6 +213,20 @@ export default function VoltageDropScreen() {
           </View>
 
           <View className="gap-2">
+            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+              سطح مقطع هادی (میلی‌متر مربع)
+            </Text>
+            <TextInput
+              value={crossSection}
+              onChangeText={setCrossSection}
+              keyboardType="numeric"
+              placeholder="مثلاً 25"
+              placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+            />
+          </View>
+
+          <View className="gap-2">
             <Text className="text-sm font-bold text-gray-900 dark:text-white">ولتاژ (ولت)</Text>
             <TextInput
               value={voltage}
@@ -235,7 +239,9 @@ export default function VoltageDropScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">ضریب توان</Text>
+            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+              ضریب توان (اختیاری، پیش‌فرض ۱)
+            </Text>
             <TextInput
               value={powerFactor}
               onChangeText={setPowerFactor}

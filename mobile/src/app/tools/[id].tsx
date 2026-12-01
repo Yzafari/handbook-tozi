@@ -4,8 +4,18 @@ import { useLocalSearchParams } from 'expo-router';
 import { AppScreen } from '../../features/common/AppScreen';
 import AcsrScreen from '../../features/technical-tools/tools/mechanical/acsr/AcsrScreen';
 import ClearancesScreen from '../../features/technical-tools/tools/mechanical/clearances/ClearancesScreen';
+import PoleMechanicalScreen from '../../features/technical-tools/tools/mechanical/pole-check/PoleMechanicalScreen';
+import NetworkWeightsScreen from '../../features/technical-tools/tools/mechanical/weights/NetworkWeightsScreen';
+import PitVolumeScreen from '../../features/technical-tools/tools/civil/pit-volume/PitVolumeScreen';
+import CapacitorBankScreen from '../../features/technical-tools/tools/electrical/capacitor-bank/CapacitorBankScreen';
+import FeederScreen from '../../features/technical-tools/tools/electrical/feeder/FeederScreen';
+import CapacitorBillScreen from '../../features/technical-tools/tools/electrical/capacitor-bill/CapacitorBillScreen';
+import HarmonicsScreen from '../../features/technical-tools/tools/electrical/harmonics/HarmonicsScreen';
+import OhmLawScreen from '../../features/technical-tools/tools/electrical/ohm-law/OhmLawScreen';
 import TransformerScreen from '../../features/technical-tools/tools/electrical/transformer/TransformerScreen';
 import VoltageDropScreen from '../../features/technical-tools/tools/electrical/voltage-drop/VoltageDropScreen';
+import { PhotoReferenceScreen } from '../../features/technical-tools/components/PhotoReferenceScreen';
+import { REFERENCE_PHOTOS } from '../../features/technical-tools/data/referencePhotos';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi } from '../../core/theme/gridhandUi';
 
@@ -16,9 +26,17 @@ import { getUi } from '../../core/theme/gridhandUi';
  */
 const SCREENS: Record<string, React.ComponentType<any>> = {
   'electrical.voltage-drop': VoltageDropScreen,
+  'electrical.ohm-law': OhmLawScreen,
+  'electrical.capacitor-bank': CapacitorBankScreen,
+  'electrical.capacitor-from-bill': CapacitorBillScreen,
+  'electrical.harmonics': HarmonicsScreen,
+  'electrical.feeder-analyzer': FeederScreen,
   'electrical.transformer': TransformerScreen,
   'mechanical.clearances': ClearancesScreen,
   'mechanical.acsr': AcsrScreen,
+  'mechanical.pole-check': PoleMechanicalScreen,
+  'mechanical.network-weights': NetworkWeightsScreen,
+  'civil.pit-volume': PitVolumeScreen,
 };
 
 export default function ToolRoute() {
@@ -26,6 +44,19 @@ export default function ToolRoute() {
   const { isDark, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
   const Screen = id ? SCREENS[id] : undefined;
+
+  // Photo-only reference tools share one screen; their content is the image.
+  const photo = id ? REFERENCE_PHOTOS[id] : undefined;
+
+  if (photo) {
+    return (
+      <PhotoReferenceScreen
+        title={photo.title}
+        source={photo.source}
+        fileName={photo.fileName}
+      />
+    );
+  }
 
   if (!Screen) {
     return (
