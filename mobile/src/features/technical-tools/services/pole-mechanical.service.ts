@@ -8,6 +8,8 @@
  * utility standard before design use; results are preliminary.
  */
 
+import { buildCsvDocument, csvNumber } from '../utils/csv.ts';
+
 export type NetworkLevel = 'LV' | 'MV';
 export type PoleType = 'susp' | 'angle' | 'dead';
 export type ConductorKey = 'lv1' | 'lv2' | 'mv1' | 'mv2' | 'mv3';
@@ -372,4 +374,126 @@ export function findMaxSpan(input: PoleMechanicalInput): number {
   }
 
   return 300;
+}
+
+/**
+ * Excel export of one pole check: the inputs, the seven standard rows
+ * (tension, sag, span limit, pole load, wind, cross loading, conductor
+ * stress) and the load breakdown. Same numbers as the screen and the PDF.
+ */
+export function buildPoleMechanicalCsv(
+  input: PoleMechanicalInput,
+  result: PoleMechanicalResult,
+  maxSpanM: number,
+  meta: { title: string; generatedAt?: Date }
+): string {
+  const percent = (ratio: number) => csvNumber(ratio * 100, 2);
+
+  return buildCsvDocument(
+    meta.title,
+    [
+      {
+        heading: 'ورودی‌ها',
+        columns: ['معیار', 'مقدار'],
+        rows: [
+          ['نوع شبکه', input.network === 'LV' ? 'فشار ضعیف (۰٫۴ kV)' : 'فشار متوسط (۲۰ kV)'],
+          ['هادی', result.conductor.name],
+          ['پایه', result.pole.name],
+          ['نوع پایه', POLE_TYPE_LABELS[input.poleType]],
+          ['طول اسپن (m)', csvNumber(input.span, 2)],
+          ['سرعت باد (m/s)', csvNumber(input.windSpeed, 2)],
+          ['دمای هوا (°C)', csvNumber(input.temperature, 2)],
+          ['زاویه انحراف خط (درجه)', csvNumber(input.lineAngle, 2)],
+        ],
+      },
+      {
+        heading: 'ردیف‌های ۴۶ تا ۵۲',
+        columns: ['ردیف', 'عنوان', 'مقدار', 'واحد', 'وضعیت'],
+        rows: [
+          [
+            '۴۶',
+            'کشش هادی',
+            csvNumber(result.tension, 2),
+            'daN',
+            UTILIZATION_LABELS[classifyUtilization(result.stressRatio)],
+          ],
+          [
+            '۴۷',
+            'فلش (Sag)',
+            csvNumber(result.sag, 4),
+            'm',
+            UTILIZATION_LABELS[classifyClearance(result.clearance, result.minClearance)],
+          ],
+          [
+            '۴۸',
+            'حداکثر فاصله پایه‌ها',
+            maxSpanM >= 300 ? 'بیش از ۳۰۰' : csvNumber(maxSpanM, 0),
+            'm',
+            UTILIZATION_LABELS[classifySpan(input.span, maxSpanM)],
+          ],
+          [
+            '۴۹',
+            'بار معادل نوک پایه',
+            csvNumber(result.equivalentTipLoad, 2),
+            'daN',
+            UTILIZATION_LABELS[classifyUtilization(result.utilization)],
+          ],
+          [
+            '۵۰',
+            'فشار باد',
+            csvNumber(result.windPressure, 2),
+            'daN/m²',
+            UTILIZATION_LABELS[classifyWind(input.windSpeed)],
+          ],
+          [
+            '۵۱',
+            'گشتاور خمشی',
+            csvNumber(result.moment, 2),
+            'daN·m',
+            UTILIZATION_LABELS[classifyUtilization(result.utilization)],
+          ],
+          [
+            '۵۲',
+            'تنش هادی',
+            csvNumber(result.stress, 4),
+            'daN/mm²',
+            UTILIZATION_LABELS[classifyUtilization(result.stressRatio)],
+          ],
+        ],
+      },
+      {
+        heading: 'ریز محاسبه',
+        columns: ['معیار', 'مقدار', 'واحد'],
+        rows: [
+          ['کشش مبنا (EDS، ۲۰٪ در ۱۵°C)', csvNumber(result.baseTension, 2), 'daN'],
+          ['کشش / بار گسیختگی', percent(result.tension / result.conductor.uts), '%'],
+          ['تنش مجاز (۵۰٪ UTS)', csvNumber(result.allowableStress, 4), 'daN/mm²'],
+          ['نسبت تنش', percent(result.stressRatio), '%'],
+          ['فلش حداکثر (۵۰°C بدون باد)', csvNumber(result.maxSag, 4), 'm'],
+          ['ارتفاع هادی از زمین', csvNumber(result.clearance, 4), 'm'],
+          ['حداقل ارتفاع مجاز', csvNumber(result.minClearance, 2), 'm'],
+          ['ارتفاع آزاد پایه', csvNumber(result.freeHeight, 4), 'm'],
+          ['ارتفاع اثر بار', csvNumber(result.loadHeight, 4), 'm'],
+          ['ظرفیت پایه', csvNumber(result.pole.strength, 0), 'daN'],
+          ['درصد استفاده از ظرفیت پایه', percent(result.utilization), '%'],
+          ['بار قائم هادی‌ها', csvNumber(result.verticalLoad, 2), 'daN'],
+          ['بار عرضی کل', csvNumber(result.transverseLoad, 2), 'daN'],
+          ['بار طولی کل', csvNumber(result.longitudinalLoad, 2), 'daN'],
+          ['باد روی هر متر هادی', csvNumber(result.windPerMetre, 4), 'daN/m'],
+          ['باد روی هر هادی', csvNumber(result.windLoad, 2), 'daN'],
+          ['باد روی بدنه پایه', csvNumber(result.poleWindLoad, 2), 'daN'],
+        ],
+      },
+      {
+        heading: 'محدودیت‌ها',
+        columns: ['مورد'],
+        rows: [
+          ['مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند.'],
+          ['کشش مبنا ۲۰٪ بار گسیختگی در ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱٫۰ برای هادی و ۰٫۸ برای پایه به کار رفته است.'],
+          ['نتیجه مقدماتی است و تأیید مهندس طراح لازم دارد.'],
+        ],
+      },
+    ],
+    meta.generatedAt
+  );
 }

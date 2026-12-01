@@ -11,13 +11,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Printer, Zap } from 'lucide-react-native';
+import { ArrowRight, Printer, Table, Zap } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { NumericField } from '../../../components/NumericField';
 import { ChoiceChips } from '../../../components/ChoiceChips';
 import { StatusPill, type PillTone } from '../../../components/StatusPill';
 import { AnimatedDiagramFrame } from '../../../components/AnimatedDiagram';
+import { exportCsvFile } from '../../../services/csvReport.service';
 import { printToolReport } from '../../../services/pdfReport.service';
+import { csvFileName } from '../../../utils/csv';
 import type { ReportStatus } from '../../../utils/reportHtml';
 import {
   CONDUCTORS,
@@ -27,6 +29,7 @@ import {
   POLE_KEYS,
   POLE_TYPE_LABELS,
   UTILIZATION_LABELS,
+  buildPoleMechanicalCsv,
   calculatePoleMechanics,
   classifyClearance,
   classifySpan,
@@ -90,6 +93,7 @@ export default function PoleMechanicalScreen() {
   const [lineAngle, setLineAngle] = useState<string>('0');
   const [animated, setAnimated] = useState(true);
   const [printing, setPrinting] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
 
   const changeNetwork = (value: NetworkLevel) => {
     const defaults = NETWORK_DEFAULTS[value];
@@ -215,6 +219,40 @@ export default function PoleMechanicalScreen() {
         },
       ]
     : [];
+
+  const handleCsv = async () => {
+    const currentInput = input;
+    const currentResult = result;
+    if (!currentInput || !currentResult || csvBusy) return;
+
+    setCsvBusy(true);
+    try {
+      const stamp = new Date();
+      const outcome = await exportCsvFile(
+        csvFileName('pole-mechanical', stamp),
+        buildPoleMechanicalCsv(currentInput, currentResult, maxSpan, {
+          title: 'گزارش بررسی مکانیکی پایه‌های شبکه',
+          generatedAt: stamp,
+        })
+      );
+
+      Alert.alert(
+        'خروجی اکسل (CSV)',
+        outcome === 'downloaded'
+          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
+          : outcome === 'shared'
+            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
+            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
+      );
+    } catch (caught) {
+      Alert.alert(
+        'خطا در ساخت CSV',
+        caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.'
+      );
+    } finally {
+      setCsvBusy(false);
+    }
+  };
 
   const handlePrint = async () => {
     if (!result) return;
@@ -476,6 +514,22 @@ export default function PoleMechanicalScreen() {
                 <Printer size={18} color="#FFFFFF" />
                 <Text className="text-sm font-bold text-white">
                   {printing ? 'در حال ساخت PDF…' : 'پرینت / دریافت PDF گزارش'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="خروجی اکسل (CSV) بررسی مکانیکی پایه"
+                disabled={csvBusy}
+                onPress={() => {
+                  void handleCsv();
+                }}
+                className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
+                style={{ opacity: csvBusy ? 0.6 : 1 }}
+              >
+                <Table size={18} color="#FFFFFF" />
+                <Text className="text-sm font-bold text-white">
+                  {csvBusy ? 'در حال ساخت CSV…' : 'خروجی اکسل (CSV)'}
                 </Text>
               </TouchableOpacity>
             </View>

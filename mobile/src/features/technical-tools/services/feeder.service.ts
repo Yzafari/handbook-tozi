@@ -8,6 +8,8 @@
  * reference; change a formula only together with its tests.
  */
 
+import { buildCsvDocument, csvNumber } from '../utils/csv.ts';
+
 const SQRT3 = Math.sqrt(3);
 
 export const FEEDER_FORMULA_VERSION = '0.1.0';
@@ -354,3 +356,83 @@ export const FEEDER_LIMITATIONS = [
   'امپدانس و تپ ترانس، تولید پراکنده، خازن‌گذاری و هارمونیک مدل نشده‌اند.',
   'افت ولتاژ تقریبی است و باید با یک ابزار پخش بار معتبر مقایسه شود.',
 ];
+
+/**
+ * Excel export of one feeder study: inputs and summary, every section with
+ * its current/voltage/drop/loss, the engineering observations and the model
+ * limits. Same numbers as the on-screen report.
+ */
+export function buildFeederCsv(
+  result: FeederResult,
+  meta: { title: string; generatedAt?: Date }
+): string {
+  return buildCsvDocument(
+    meta.title,
+    [
+      {
+        heading: 'ورودی‌ها و جمع‌بندی',
+        columns: ['معیار', 'مقدار', 'واحد'],
+        rows: [
+          ['ولتاژ ابتدای فیدر', csvNumber(result.sourceVoltageKV, 4), 'kV'],
+          ['طول کل مسیر', csvNumber(result.totalLengthKm, 4), 'km'],
+          ['تعداد قطعات خط', csvNumber(result.sectionResults.length, 0), 'قطعه'],
+          ['توان اکتیو کل', csvNumber(result.totalPKW, 4), 'kW'],
+          ['توان راکتیو کل', csvNumber(result.totalQKvar, 4), 'kvar'],
+          ['ولتاژ انتهای فیدر', csvNumber(result.endVoltageKV, 6), 'kV'],
+          ['افت ولتاژ انتهای فیدر', csvNumber(result.endDropPercent, 4), '%'],
+          ['تلفات اهمی خطوط', csvNumber(result.totalLossKW, 6), 'kW'],
+          ['تعداد تکرار', csvNumber(result.iterations, 0), '—'],
+          ['وضعیت همگرایی', result.converged ? 'همگرا' : 'بدون همگرایی', '—'],
+        ],
+      },
+      {
+        heading: 'قطعات خط',
+        columns: [
+          'قطعه',
+          'از (km)',
+          'تا (km)',
+          'توان پشت قطعه (kW)',
+          'توان راکتیو پشت (kvar)',
+          'جریان (A)',
+          'ولتاژ ابتدا (kV)',
+          'ولتاژ انتها (kV)',
+          'افت تا این گره (%)',
+          'تلفات (kW)',
+        ],
+        rows: result.sectionResults.map((section) => [
+          csvNumber(section.section, 0),
+          csvNumber(section.fromKm, 4),
+          csvNumber(section.toKm, 4),
+          csvNumber(section.downstreamPKW, 4),
+          csvNumber(section.downstreamQKvar, 4),
+          csvNumber(section.currentA, 4),
+          csvNumber(section.sendingVoltageKV, 6),
+          csvNumber(section.receivingVoltageKV, 6),
+          csvNumber(section.voltageDropPercentFromSource, 4),
+          csvNumber(section.copperLossKW, 6),
+        ]),
+      },
+      {
+        heading: 'برداشت‌های مهندسی',
+        columns: ['سطح', 'عنوان', 'متن'],
+        rows: result.observations.map((observation) => [
+          observation.level === 'warn'
+            ? 'هشدار'
+            : observation.level === 'caution'
+              ? 'احتیاط'
+              : observation.level === 'review'
+                ? 'بررسی'
+                : 'اطلاع',
+          observation.title,
+          observation.text,
+        ]),
+      },
+      {
+        heading: 'محدودیت‌های مدل',
+        columns: ['مورد'],
+        rows: FEEDER_LIMITATIONS.map((limitation) => [limitation]),
+      },
+    ],
+    meta.generatedAt
+  );
+}

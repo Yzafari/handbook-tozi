@@ -6,7 +6,9 @@ import AcsrScreen from '../../features/technical-tools/tools/mechanical/acsr/Acs
 import ClearancesScreen from '../../features/technical-tools/tools/mechanical/clearances/ClearancesScreen';
 import PoleMechanicalScreen from '../../features/technical-tools/tools/mechanical/pole-check/PoleMechanicalScreen';
 import NetworkWeightsScreen from '../../features/technical-tools/tools/mechanical/weights/NetworkWeightsScreen';
+import SagTensionScreen from '../../features/technical-tools/tools/mechanical/sag-tension/SagTensionScreen';
 import PitVolumeScreen from '../../features/technical-tools/tools/civil/pit-volume/PitVolumeScreen';
+import PoleCodesScreen from '../../features/technical-tools/tools/civil/pole-codes/PoleCodesScreen';
 import CapacitorBankScreen from '../../features/technical-tools/tools/electrical/capacitor-bank/CapacitorBankScreen';
 import FeederScreen from '../../features/technical-tools/tools/electrical/feeder/FeederScreen';
 import CapacitorBillScreen from '../../features/technical-tools/tools/electrical/capacitor-bill/CapacitorBillScreen';
@@ -36,7 +38,9 @@ const SCREENS: Record<string, React.ComponentType<any>> = {
   'mechanical.acsr': AcsrScreen,
   'mechanical.pole-check': PoleMechanicalScreen,
   'mechanical.network-weights': NetworkWeightsScreen,
+  'mechanical.sag-tension': SagTensionScreen,
   'civil.pit-volume': PitVolumeScreen,
+  'civil.pole-codes': PoleCodesScreen,
 };
 
 export default function ToolRoute() {

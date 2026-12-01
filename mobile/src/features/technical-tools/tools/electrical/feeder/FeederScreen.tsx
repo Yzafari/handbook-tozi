@@ -11,18 +11,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowRight, FileDown, Plus, Trash2, Zap } from 'lucide-react-native';
+import { ArrowRight, FileDown, Plus, Table, Trash2, Zap } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
 import { ChoiceChips } from '../../../components/ChoiceChips';
 import { StatusPill } from '../../../components/StatusPill';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { saveCalculationHistory } from '../../../services/history.service';
+import { exportCsvFile } from '../../../services/csvReport.service';
 import { printToolReport } from '../../../services/pdfReport.service';
+import { csvFileName } from '../../../utils/csv';
 import {
   FEEDER_LIMITATIONS,
   FEEDER_SECTION_DEFAULTS,
   FEEDER_FORMULA_VERSION,
   analyzeFeeder,
+  buildFeederCsv,
   type FeederObservationLevel,
   type FeederResult,
 } from '../../../services/feeder.service';
@@ -94,6 +97,7 @@ export default function FeederScreen() {
   const [loadRows, setLoadRows] = useState<LoadRow[]>(INITIAL_LOADS);
   const [result, setResult] = useState<FeederResult | null>(null);
   const [error, setError] = useState('');
+  const [csvBusy, setCsvBusy] = useState(false);
 
   const nodeOptions = useMemo(
     () => sectionRows.map((_, index) => ({ label: `گره ${index + 1}`, value: index + 1 })),
@@ -213,6 +217,33 @@ export default function FeederScreen() {
         'خطا در ساخت گزارش',
         caught instanceof Error ? caught.message : 'ساخت فایل PDF ناموفق بود.'
       );
+    }
+  };
+
+  const exportCsv = async () => {
+    if (!result || csvBusy) return;
+
+    setCsvBusy(true);
+    try {
+      const stamp = new Date();
+      const outcome = await exportCsvFile(
+        csvFileName('feeder-analysis', stamp),
+        buildFeederCsv(result, { title: 'گزارش تحلیل فیدر توزیع', generatedAt: stamp })
+      );
+
+      setError('');
+      Alert.alert(
+        'خروجی اکسل (CSV)',
+        outcome === 'downloaded'
+          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
+          : outcome === 'shared'
+            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
+            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.');
+    } finally {
+      setCsvBusy(false);
     }
   };
 
@@ -517,6 +548,21 @@ export default function FeederScreen() {
               >
                 <FileDown size={18} color="#FFFFFF" />
                 <Text className="text-sm font-bold text-white">پرینت / دریافت PDF گزارش</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="خروجی اکسل (CSV) تحلیل فیدر"
+                disabled={csvBusy}
+                onPress={() => {
+                  void exportCsv();
+                }}
+                className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
+                style={{ opacity: csvBusy ? 0.6 : 1 }}
+              >
+                <Table size={18} color="#FFFFFF" />
+                <Text className="text-sm font-bold text-white">خروجی اکسل (CSV)</Text>
               </TouchableOpacity>
             </View>
           ) : null}

@@ -10,6 +10,8 @@
  * Ported 1:1 from the supplied simulator; default diameters are estimates.
  */
 
+import { buildCsvDocument, csvNumber } from '../utils/csv.ts';
+
 export type PitShape = 'rect' | 'circ';
 
 export const PIT_POLE_LENGTHS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18];
@@ -340,4 +342,92 @@ export function summarizePits(pits: PitInput[], settings: PitSettings): PitTotal
     cementBags: Math.ceil(totals.cement / 50),
     allStandard: rows.every(({ result }) => result.standard),
   };
+}
+
+/**
+ * Excel export of one pit study: the settings used, one row per pit with the
+ * quantities of a single pit, then the totals already multiplied by each
+ * pit's count. Same numbers as the on-screen report and the PDF.
+ */
+export function buildPitCsv(
+  totals: PitTotals,
+  settings: PitSettings,
+  meta: { title: string; generatedAt?: Date }
+): string {
+  return buildCsvDocument(
+    meta.title,
+    [
+      {
+        heading: 'تنظیمات کلی',
+        columns: ['معیار', 'مقدار'],
+        rows: [
+          ['ضریب تورم خاک', csvNumber(settings.soilSwell, 4)],
+          ['اتلاف مصالح (%)', csvNumber(settings.materialWaste * 100, 4)],
+          ['سیمان هر متر مکعب ملات (kg)', csvNumber(settings.cementPerMortarM3, 4)],
+          ['ماسه هر متر مکعب ملات (m³)', csvNumber(settings.sandPerMortarM3, 4)],
+          ['حداقل سنگ لاشه (% عمق چاله)', csvNumber(settings.minStoneRatio * 100, 4)],
+          ['حداقل ملات بالای چاله (m)', csvNumber(settings.minMortarHeight, 4)],
+        ],
+      },
+      {
+        heading: 'چاله‌ها (مقادیر هر چاله، بدون ضرب در تعداد)',
+        columns: [
+          'چاله',
+          'پایه',
+          'تعداد',
+          'شکل',
+          'عرض/قطر (m)',
+          'طول (m)',
+          'عمق نصب (m)',
+          'بستر (m)',
+          'عمق چاله (m)',
+          'حجم کندن (m³)',
+          'حجم پایه (m³)',
+          'سنگ لاشه (m³)',
+          'ملات (m³)',
+          'سیمان (kg)',
+          'ماسه (m³)',
+          'وضعیت',
+        ],
+        rows: totals.rows.map(({ pit, result }) => [
+          pit.name,
+          `${csvNumber(pit.poleLength, 2)} m / ${csvNumber(pit.poleStrength, 0)} daN`,
+          csvNumber(pit.count, 0),
+          pit.shape === 'circ' ? 'دایره' : 'مستطیل',
+          csvNumber(pit.width, 4),
+          pit.shape === 'circ' ? '' : csvNumber(pit.length, 4),
+          csvNumber(pit.embedDepth, 4),
+          csvNumber(pit.bedDepth, 4),
+          csvNumber(result.depth, 4),
+          csvNumber(result.excavation, 6),
+          csvNumber(result.poleVolume, 6),
+          csvNumber(result.stoneVolume, 6),
+          csvNumber(result.mortarVolume, 6),
+          csvNumber(result.cement, 4),
+          csvNumber(result.sand, 6),
+          result.standard ? 'استاندارد' : 'غیراستاندارد',
+        ]),
+      },
+      {
+        heading: 'جمع کل (ضرب در تعداد هر چاله)',
+        columns: ['معیار', 'مقدار', 'واحد'],
+        rows: [
+          ['تعداد کل چاله', csvNumber(totals.count, 0), 'چاله'],
+          ['حجم کندن', csvNumber(totals.excavation, 6), 'm³'],
+          ['حجم پایه', csvNumber(totals.poleVolume, 6), 'm³'],
+          ['سنگ لاشه', csvNumber(totals.stoneVolume, 6), 'm³'],
+          ['ملات', csvNumber(totals.mortarVolume, 6), 'm³'],
+          ['اختلاف شیب', csvNumber(totals.taperExtra, 6), 'm³'],
+          ['خاک تورم‌یافته', csvNumber(totals.looseSoil, 6), 'm³'],
+          ['سنگ لاشه با اتلاف', csvNumber(totals.stoneWithWaste, 6), 'm³'],
+          ['ملات با اتلاف', csvNumber(totals.mortarWithWaste, 6), 'm³'],
+          ['سیمان', csvNumber(totals.cement, 4), 'kg'],
+          ['ماسه', csvNumber(totals.sand, 6), 'm³'],
+          ['کیسهٔ ۵۰ کیلویی', csvNumber(totals.cementBags, 0), 'کیسه'],
+          ['وضعیت استاندارد', totals.allStandard ? 'همه استاندارد' : 'دارای غیراستاندارد', '—'],
+        ],
+      },
+    ],
+    meta.generatedAt
+  );
 }

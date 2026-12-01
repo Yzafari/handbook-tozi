@@ -21,6 +21,7 @@
  */
 
 import type { ReportPayload } from '../utils/reportHtml';
+import { buildCsvDocument, csvNumber } from '../utils/csv.ts';
 
 export const STEEL_DENSITY_G_PER_CM3 = 7.85;
 
@@ -756,22 +757,6 @@ export function buildWeightsReportPayload(
   };
 }
 
-/** CSV cell: quotes doubled, anything with a comma or a line break quoted. */
-function csvCell(value: string): string {
-  const text = String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function csvRow(cells: string[]): string {
-  return cells.map(csvCell).join(',');
-}
-
-/** Latin digits with up to six decimals, so Excel reads the cell as a number. */
-function csvNumber(value: number): string {
-  if (!Number.isFinite(value)) return '';
-  return String(Number(value.toFixed(6)));
-}
-
 /**
  * Excel export of one bill (UTF-8 with BOM and CRLF, which Excel opens
  * directly). Line items come first, then the grand totals and the split totals
@@ -784,37 +769,39 @@ export function buildWeightsCsv(
 ): string {
   const summary = summarizeWeights(items);
   const groups = summarizeWeightsByGroup(items);
-  const stamp = meta.generatedAt ?? new Date();
-  const day = Number.isNaN(stamp.getTime()) ? '' : stamp.toISOString().slice(0, 10);
-
-  const lines = [
+  return buildCsvDocument(
     meta.title,
-    csvRow(['تاریخ', day]),
-    '',
-    csvRow(['گروه', 'شرح قلم', 'جزئیات', 'وزن (kg)', 'حجم (cm³)']),
-    ...items.map((item) =>
-      csvRow([
-        WEIGHT_GROUP_LABELS[item.group],
-        item.label,
-        item.detail,
-        csvNumber(item.massKg),
-        item.volumeCm3 == null ? '' : csvNumber(item.volumeCm3),
-      ])
-    ),
-    '',
-    'جمع کل',
-    csvRow(['تعداد اقلام', csvNumber(summary.count)]),
-    csvRow(['وزن کل (kg)', csvNumber(summary.totalMassKg)]),
-    csvRow(['حجم کل (cm³)', csvNumber(summary.totalVolumeCm3)]),
-    csvRow(['حجم کل (m³)', csvNumber(summary.totalVolumeM3)]),
-    '',
-    'جمع‌های تفکیک‌شده',
-    csvRow(['گروه', 'تعداد (قلم)', 'وزن (kg)', 'حجم (cm³)']),
-    ...groups.map((group) =>
-      csvRow([group.label, csvNumber(group.count), csvNumber(group.totalMassKg), csvNumber(group.totalVolumeCm3)])
-    ),
-  ];
-
-  // The BOM keeps Persian text intact when the file is opened in Excel.
-  return `\uFEFF${lines.join('\r\n')}\r\n`;
+    [
+      {
+        columns: ['گروه', 'شرح قلم', 'جزئیات', 'وزن (kg)', 'حجم (cm³)'],
+        rows: items.map((item) => [
+          WEIGHT_GROUP_LABELS[item.group],
+          item.label,
+          item.detail,
+          csvNumber(item.massKg),
+          item.volumeCm3 == null ? '' : csvNumber(item.volumeCm3),
+        ]),
+      },
+      {
+        heading: 'جمع کل',
+        rows: [
+          ['تعداد اقلام', csvNumber(summary.count)],
+          ['وزن کل (kg)', csvNumber(summary.totalMassKg)],
+          ['حجم کل (cm³)', csvNumber(summary.totalVolumeCm3)],
+          ['حجم کل (m³)', csvNumber(summary.totalVolumeM3)],
+        ],
+      },
+      {
+        heading: 'جمع‌های تفکیک‌شده',
+        columns: ['گروه', 'تعداد (قلم)', 'وزن (kg)', 'حجم (cm³)'],
+        rows: groups.map((group) => [
+          group.label,
+          csvNumber(group.count),
+          csvNumber(group.totalMassKg),
+          csvNumber(group.totalVolumeCm3),
+        ]),
+      },
+    ],
+    meta.generatedAt ?? new Date()
+  );
 }

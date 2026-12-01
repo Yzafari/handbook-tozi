@@ -227,11 +227,12 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'mechanical.sag-tension',
     name: 'فلش و کشش هادی',
-    description: 'محاسبه فلش و کشش مکانیکی هادی در خطوط انتقال هوایی.',
-    type: 'static',
+    description:
+      'فلش، کشش و تنش یک اسپن هادی با دمای هوا، باد و کشش مبنا (EDS) و جدول فلش در دماهای مختلف.',
+    type: 'dynamic',
     category: 'mechanical',
     icon: Anchor,
-    status: 'under_development',
+    status: 'available',
   },
   {
     id: 'mechanical.clearances',
@@ -274,11 +275,12 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'civil.pole-codes',
     name: 'کدهای پایه بتنی',
-    description: 'مرجع کدها و مشخصات پایه‌های بتنی شبکه توزیع.',
+    description:
+      'کد محاسباتی «طول/مقاومت» پایه‌های بتنی با قطر نوک و کف، عمق نصب و ارتفاع آزاد؛ کد رسمی کارخانه یا شرکت توزیع نیست و آن را از پلاک پایه و کاتالوگ سازنده بردارید.',
     type: 'static',
     category: 'civil',
     icon: FileText,
-    status: 'under_development',
+    status: 'available',
   },
   {
     id: 'civil.pit-volume',
