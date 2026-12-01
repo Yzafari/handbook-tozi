@@ -17,9 +17,8 @@ import { ChoiceChips } from '../../../components/ChoiceChips';
 import { StatusPill } from '../../../components/StatusPill';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { saveCalculationHistory } from '../../../services/history.service';
-import { exportCsvFile } from '../../../services/csvReport.service';
 import { printToolReport } from '../../../services/pdfReport.service';
-import { csvFileName } from '../../../utils/csv';
+import { useCsvExport } from '../../../hooks/useCsvExport';
 import {
   FEEDER_LIMITATIONS,
   FEEDER_SECTION_DEFAULTS,
@@ -97,7 +96,7 @@ export default function FeederScreen() {
   const [loadRows, setLoadRows] = useState<LoadRow[]>(INITIAL_LOADS);
   const [result, setResult] = useState<FeederResult | null>(null);
   const [error, setError] = useState('');
-  const [csvBusy, setCsvBusy] = useState(false);
+  const { csvBusy, exportCsv } = useCsvExport(setError);
 
   const nodeOptions = useMemo(
     () => sectionRows.map((_, index) => ({ label: `گره ${index + 1}`, value: index + 1 })),
@@ -220,31 +219,13 @@ export default function FeederScreen() {
     }
   };
 
-  const exportCsv = async () => {
-    if (!result || csvBusy) return;
+  const handleCsv = () => {
+    if (!result) return;
 
-    setCsvBusy(true);
-    try {
-      const stamp = new Date();
-      const outcome = await exportCsvFile(
-        csvFileName('feeder-analysis', stamp),
-        buildFeederCsv(result, { title: 'گزارش تحلیل فیدر توزیع', generatedAt: stamp })
-      );
-
-      setError('');
-      Alert.alert(
-        'خروجی اکسل (CSV)',
-        outcome === 'downloaded'
-          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
-          : outcome === 'shared'
-            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
-            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
-      );
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.');
-    } finally {
-      setCsvBusy(false);
-    }
+    setError('');
+    void exportCsv('feeder-analysis', (stamp) =>
+      buildFeederCsv(result, { title: 'گزارش تحلیل فیدر توزیع', generatedAt: stamp })
+    );
   };
 
   const minVoltage = result ? Math.min(...result.voltagePoints.map((point) => point.voltageKV)) : 0;
@@ -555,9 +536,7 @@ export default function FeederScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="خروجی اکسل (CSV) تحلیل فیدر"
                 disabled={csvBusy}
-                onPress={() => {
-                  void exportCsv();
-                }}
+                onPress={handleCsv}
                 className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >

@@ -11,9 +11,12 @@
 
 import {
   CONDUCTORS,
+  UTILIZATION_LABELS,
+  classifyUtilization,
   type ConductorKey,
   type ConductorSpec,
 } from './pole-mechanical.service.ts';
+import { buildCsvDocument, csvNumber } from '../utils/csv.ts';
 
 /** Temperatures of the sag table, °C. */
 export const SAG_TABLE_TEMPERATURES = [0, 15, 25, 40, 50];
@@ -198,6 +201,68 @@ export function calculateSagTension(input: SagTensionInput): SagTensionResult {
       return { temperatureC, tensionDaN: rowTension, sagM: sagOf(rowTension) };
     }),
   };
+}
+
+/**
+ * Excel copy of one sag/tension run: the inputs, the result, the sag table at
+ * every listed temperature and the same limitations the screen shows.
+ */
+export function buildSagTensionCsv(
+  result: SagTensionResult,
+  meta: { title: string; generatedAt?: Date }
+): string {
+  const stressLevel = classifyUtilization(result.stressDaNPerMm2 / result.allowableStressDaNPerMm2);
+
+  return buildCsvDocument(
+    meta.title,
+    [
+      {
+        heading: 'ورودی‌ها',
+        columns: ['معیار', 'مقدار'],
+        rows: [
+          ['هادی', result.conductor.name],
+          ['طول اسپن', `${csvNumber(result.spanM, 2)} m`],
+          ['دمای هوا', `${csvNumber(result.temperatureC, 2)} °C`],
+          ['سرعت باد', `${csvNumber(result.windSpeedMs, 2)} m/s`],
+          ['کشش مبنا (EDS)', `${csvNumber(result.edsPercent, 2)}٪ بار گسیختگی در ۱۵ °C`],
+        ],
+      },
+      {
+        heading: 'نتیجه',
+        columns: ['معیار', 'مقدار', 'واحد'],
+        rows: [
+          ['کشش هادی', csvNumber(result.tensionDaN, 2), 'daN'],
+          ['فلش', csvNumber(result.sagM, 4), 'm'],
+          ['تنش هادی', csvNumber(result.stressDaNPerMm2, 4), 'daN/mm²'],
+          ['تنش مجاز (۵۰٪ گسیختگی)', csvNumber(result.allowableStressDaNPerMm2, 4), 'daN/mm²'],
+          ['وضعیت تنش', UTILIZATION_LABELS[stressLevel], ''],
+          ['نسبت به بار گسیختگی', csvNumber(result.utsUsagePercent, 2), '%'],
+          ['حداکثر فلش (۵۰ °C بدون باد)', csvNumber(result.maxSagM, 4), 'm'],
+          ['کشش در حداکثر فلش', csvNumber(result.maxSagTensionDaN, 2), 'daN'],
+          ['فلش در حالت مبنا (۱۵ °C بدون باد)', csvNumber(result.baseSagM, 4), 'm'],
+          ['کشش در حالت مبنا', csvNumber(result.baseTensionDaN, 2), 'daN'],
+          ['فشار باد', csvNumber(result.windPressure, 2), 'daN/m²'],
+          ['باد روی هر متر هادی', csvNumber(result.windPerMetre, 4), 'daN/m'],
+          ['وزن هادی در هر متر', csvNumber(result.weightPerMetre, 4), 'daN/m'],
+        ],
+      },
+      {
+        heading: 'فلش در دماهای مختلف (بدون باد)',
+        columns: ['دما (°C)', 'کشش (daN)', 'فلش (m)'],
+        rows: result.sagTable.map((row) => [
+          csvNumber(row.temperatureC, 0),
+          csvNumber(row.tensionDaN, 2),
+          csvNumber(row.sagM, 4),
+        ]),
+      },
+      {
+        heading: 'محدودیت‌ها',
+        columns: ['مورد'],
+        rows: SAG_TENSION_NOTES.map((note) => [note]),
+      },
+    ],
+    meta.generatedAt
+  );
 }
 
 export const SAG_TENSION_NOTES = [

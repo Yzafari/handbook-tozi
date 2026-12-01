@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Printer } from 'lucide-react-native';
+import { ArrowRight, Printer, Table } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
 import { ChoiceChips } from '../../../components/ChoiceChips';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { StaticTableViewer } from '../../../components/StaticTableViewer';
 import { printToolReport } from '../../../services/pdfReport.service';
+import { useCsvExport } from '../../../hooks/useCsvExport';
 import {
   CONDUCTORS,
   CONDUCTOR_KEYS,
@@ -25,6 +26,7 @@ import {
 import {
   DEFAULT_EDS_PERCENT,
   SAG_TENSION_NOTES,
+  buildSagTensionCsv,
   calculateSagTension,
   type SagTensionResult,
 } from '../../../services/sag-tension.service';
@@ -41,6 +43,7 @@ export default function SagTensionScreen() {
   const [windSpeed, setWindSpeed] = useState('0');
   const [eds, setEds] = useState(String(DEFAULT_EDS_PERCENT));
   const [printing, setPrinting] = useState(false);
+  const { csvBusy, exportCsv } = useCsvExport();
 
   const spanValue = parseNumber(span);
   const temperatureValue = parseNumber(temperature);
@@ -73,6 +76,15 @@ export default function SagTensionScreen() {
       error = caught instanceof Error ? caught.message : 'محاسبه انجام نشد.';
     }
   }
+
+  const handleCsv = () => {
+    if (!result) return;
+
+    const current = result;
+    void exportCsv('sag-tension', (stamp) =>
+      buildSagTensionCsv(current, { title: 'گزارش فلش و کشش هادی', generatedAt: stamp })
+    );
+  };
 
   const handlePrint = async () => {
     if (!result) return;
@@ -293,6 +305,20 @@ export default function SagTensionScreen() {
                 <Printer size={18} color="#FFFFFF" />
                 <Text className="text-sm font-bold text-white">
                   {printing ? 'در حال ساخت PDF…' : 'پرینت / دریافت PDF گزارش'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="خروجی اکسل (CSV) فلش و کشش هادی"
+                disabled={csvBusy}
+                onPress={handleCsv}
+                className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
+                style={{ opacity: csvBusy ? 0.6 : 1 }}
+              >
+                <Table size={18} color="#FFFFFF" />
+                <Text className="text-sm font-bold text-white">
+                  {csvBusy ? 'در حال ساخت CSV…' : 'خروجی اکسل (CSV)'}
                 </Text>
               </TouchableOpacity>
             </View>

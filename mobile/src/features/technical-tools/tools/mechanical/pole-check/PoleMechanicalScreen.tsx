@@ -17,9 +17,8 @@ import { NumericField } from '../../../components/NumericField';
 import { ChoiceChips } from '../../../components/ChoiceChips';
 import { StatusPill, type PillTone } from '../../../components/StatusPill';
 import { AnimatedDiagramFrame } from '../../../components/AnimatedDiagram';
-import { exportCsvFile } from '../../../services/csvReport.service';
 import { printToolReport } from '../../../services/pdfReport.service';
-import { csvFileName } from '../../../utils/csv';
+import { useCsvExport } from '../../../hooks/useCsvExport';
 import type { ReportStatus } from '../../../utils/reportHtml';
 import {
   CONDUCTORS,
@@ -93,7 +92,7 @@ export default function PoleMechanicalScreen() {
   const [lineAngle, setLineAngle] = useState<string>('0');
   const [animated, setAnimated] = useState(true);
   const [printing, setPrinting] = useState(false);
-  const [csvBusy, setCsvBusy] = useState(false);
+  const { csvBusy, exportCsv } = useCsvExport();
 
   const changeNetwork = (value: NetworkLevel) => {
     const defaults = NETWORK_DEFAULTS[value];
@@ -220,38 +219,17 @@ export default function PoleMechanicalScreen() {
       ]
     : [];
 
-  const handleCsv = async () => {
+  const handleCsv = () => {
+    if (!input || !result) return;
+
     const currentInput = input;
     const currentResult = result;
-    if (!currentInput || !currentResult || csvBusy) return;
-
-    setCsvBusy(true);
-    try {
-      const stamp = new Date();
-      const outcome = await exportCsvFile(
-        csvFileName('pole-mechanical', stamp),
-        buildPoleMechanicalCsv(currentInput, currentResult, maxSpan, {
-          title: 'گزارش بررسی مکانیکی پایه‌های شبکه',
-          generatedAt: stamp,
-        })
-      );
-
-      Alert.alert(
-        'خروجی اکسل (CSV)',
-        outcome === 'downloaded'
-          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
-          : outcome === 'shared'
-            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
-            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
-      );
-    } catch (caught) {
-      Alert.alert(
-        'خطا در ساخت CSV',
-        caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.'
-      );
-    } finally {
-      setCsvBusy(false);
-    }
+    void exportCsv('pole-mechanical', (stamp) =>
+      buildPoleMechanicalCsv(currentInput, currentResult, maxSpan, {
+        title: 'گزارش بررسی مکانیکی پایه‌های شبکه',
+        generatedAt: stamp,
+      })
+    );
   };
 
   const handlePrint = async () => {

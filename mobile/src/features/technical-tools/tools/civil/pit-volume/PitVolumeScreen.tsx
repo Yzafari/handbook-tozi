@@ -15,9 +15,8 @@ import { ArrowRight, Plus, Printer, Table } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { AnimatedDiagramFrame } from '../../../components/AnimatedDiagram';
-import { exportCsvFile } from '../../../services/csvReport.service';
 import { printToolReport } from '../../../services/pdfReport.service';
-import { csvFileName } from '../../../utils/csv';
+import { useCsvExport } from '../../../hooks/useCsvExport';
 import {
   DEFAULT_PITS,
   buildPitCsv,
@@ -42,7 +41,7 @@ export default function PitVolumeScreen() {
   const [selected, setSelected] = useState(0);
   const [animated, setAnimated] = useState(true);
   const [printing, setPrinting] = useState(false);
-  const [csvBusy, setCsvBusy] = useState(false);
+  const { csvBusy, exportCsv } = useCsvExport();
 
   // Global settings, kept as text so every field stays editable while typing.
   const [soilSwell, setSoilSwell] = useState('1.25');
@@ -105,36 +104,15 @@ export default function PitVolumeScreen() {
     setSelected(0);
   };
 
-  const handleCsv = async () => {
-    if (!totals || csvBusy) return;
+  const handleCsv = () => {
+    if (!totals) return;
 
-    setCsvBusy(true);
-    try {
-      const stamp = new Date();
-      const outcome = await exportCsvFile(
-        csvFileName('pit-volume', stamp),
-        buildPitCsv(totals, settings, {
-          title: 'گزارش حجم چاله قبل و بعد از نصب پایه',
-          generatedAt: stamp,
-        })
-      );
-
-      Alert.alert(
-        'خروجی اکسل (CSV)',
-        outcome === 'downloaded'
-          ? 'فایل CSV (قابل باز شدن در اکسل) دانلود شد.'
-          : outcome === 'shared'
-            ? 'فایل CSV ساخته شد؛ از پنجرهٔ بازشده ذخیره یا ارسال کنید.'
-            : 'فایل CSV در حافظهٔ دستگاه ذخیره شد.'
-      );
-    } catch (caught) {
-      Alert.alert(
-        'خطا در ساخت CSV',
-        caught instanceof Error ? caught.message : 'ساخت فایل CSV ناموفق بود.'
-      );
-    } finally {
-      setCsvBusy(false);
-    }
+    void exportCsv('pit-volume', (stamp) =>
+      buildPitCsv(totals, settings, {
+        title: 'گزارش حجم چاله قبل و بعد از نصب پایه',
+        generatedAt: stamp,
+      })
+    );
   };
 
   const handlePrint = async () => {
@@ -464,9 +442,7 @@ export default function PitVolumeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="خروجی اکسل (CSV) حجم چاله"
                 disabled={csvBusy}
-                onPress={() => {
-                  void handleCsv();
-                }}
+                onPress={handleCsv}
                 className="flex-row items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5"
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >

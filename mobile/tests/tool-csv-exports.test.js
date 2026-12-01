@@ -20,6 +20,12 @@ import {
   classifyUtilization,
   findMaxSpan,
 } from '../src/features/technical-tools/services/pole-mechanical.service.ts';
+import {
+  SAG_TABLE_TEMPERATURES,
+  SAG_TENSION_NOTES,
+  buildSagTensionCsv,
+  calculateSagTension,
+} from '../src/features/technical-tools/services/sag-tension.service.ts';
 import { csvNumber } from '../src/features/technical-tools/utils/csv.ts';
 
 const STAMP = new Date('2026-12-01T10:00:00Z');
@@ -197,4 +203,44 @@ test('the pole Excel export carries the seven standard rows', () => {
   assert.ok(lines.includes('ریز محاسبه'));
   assert.ok(lines.includes(`کشش مبنا (EDS، ۲۰٪ در ۱۵°C),${csvNumber(result.baseTension, 2)},daN`));
   assert.ok(lines.includes(`ظرفیت پایه,${csvNumber(result.pole.strength, 0)},daN`));
+});
+
+test('the sag and tension Excel export carries the result and the temperature table', () => {
+  const result = calculateSagTension({
+    conductorKey: 'lv1',
+    spanM: 160,
+    temperatureC: 40,
+    windSpeedMs: 0,
+    edsPercent: 20,
+  });
+  const csv = buildSagTensionCsv(result, {
+    title: 'گزارش فلش و کشش هادی',
+    generatedAt: STAMP,
+  });
+
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], '\uFEFFگزارش فلش و کشش هادی');
+  assert.ok(lines.includes('ورودی‌ها'));
+  assert.ok(lines.includes(`هادی,${result.conductor.name}`));
+  assert.ok(lines.includes(`طول اسپن,${csvNumber(result.spanM, 2)} m`));
+
+  assert.ok(lines.includes('نتیجه'));
+  assert.ok(lines.includes(`کشش هادی,${csvNumber(result.tensionDaN, 2)},daN`));
+  assert.ok(lines.includes(`فلش,${csvNumber(result.sagM, 4)},m`));
+  assert.ok(lines.includes(`تنش هادی,${csvNumber(result.stressDaNPerMm2, 4)},daN/mm²`));
+
+  // Every row of the on-screen sag table reaches the spreadsheet.
+  const headerIndex = lines.indexOf('دما (°C),کشش (daN),فلش (m)');
+  assert.ok(headerIndex > 0, 'the sag table has a header row');
+  assert.equal(result.sagTable.length, SAG_TABLE_TEMPERATURES.length);
+  result.sagTable.forEach((row, index) => {
+    assert.equal(
+      lines[headerIndex + 1 + index],
+      [csvNumber(row.temperatureC, 0), csvNumber(row.tensionDaN, 2), csvNumber(row.sagM, 4)].join(',')
+    );
+  });
+
+  for (const note of SAG_TENSION_NOTES) {
+    assert.ok(csv.includes(note), `missing limitation: ${note}`);
+  }
 });
