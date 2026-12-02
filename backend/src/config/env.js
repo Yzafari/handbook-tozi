@@ -10,6 +10,21 @@ const bool = (def) =>
     .default(def)
     .transform((v) => v === 'true');
 
+// The document storage service has no TLS listener and is only reachable on the
+// private compose bridge network by its service name. Plain HTTP is therefore
+// accepted for these exact hostnames and nothing else: any other production URL
+// must still be HTTPS, and a loopback or arbitrary hostname stays rejected.
+const PRIVATE_HTTP_HOSTS = new Set(['document-storage']);
+
+const isPrivateHttpUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && PRIVATE_HTTP_HOSTS.has(url.hostname);
+  } catch {
+    return false;
+  }
+};
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -105,7 +120,9 @@ const schema = z
     if (v.DATACENTER_SIGNING_SECRET.startsWith('REPLACE_') || v.DATACENTER_SIGNING_SECRET.startsWith('dev_only')) bad('DATACENTER_SIGNING_SECRET', 'a unique production signing secret is required');
     if (!v.DATACENTER_PUBLIC_URL || !v.DATACENTER_PUBLIC_URL.startsWith('https://')) bad('DATACENTER_PUBLIC_URL', 'a public HTTPS storage URL is required in production');
     if (!v.ZARINPAL_CALLBACK_URL.startsWith('https://')) bad('ZARINPAL_CALLBACK_URL', 'HTTPS callback URL is required in production');
-    if (!v.DATACENTER_URL.startsWith('https://')) bad('DATACENTER_URL', 'HTTPS datacenter URL is required in production');
+    if (!v.DATACENTER_URL.startsWith('https://') && !isPrivateHttpUrl(v.DATACENTER_URL)) {
+      bad('DATACENTER_URL', 'HTTPS datacenter URL is required in production (plain HTTP is only allowed for the private document-storage service)');
+    }
     if (v.DATACENTER_INTERNAL_TOKEN.length < 32) bad('DATACENTER_INTERNAL_TOKEN', 'a strong datacenter token is required in production');
     if (v.DATACENTER_INTERNAL_TOKEN.startsWith('REPLACE_') || v.DATACENTER_INTERNAL_TOKEN.startsWith('replace-')) bad('DATACENTER_INTERNAL_TOKEN', 'a unique production datacenter token is required');
     if (!v.OPENSEARCH_URL.startsWith('https://')) bad('OPENSEARCH_URL', 'HTTPS OpenSearch URL is required in production');
