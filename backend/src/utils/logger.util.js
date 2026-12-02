@@ -1,30 +1,16 @@
 import winston from 'winston';
 
-const logger = winston.createLogger({
-  level: 'debug',
-  format: winston.format.json(),
-  transports: [
-    new winston.transports.Console({
-      format: winston.format.simple(),
-    }),
-  ],
-});
+const isProduction = process.env.NODE_ENV === 'production';
 
-if (process.env.NODE_ENV === 'production') {
-  logger.remove(logger.transports.Console);
-  logger.add(
-    new winston.transports.File({
-      filename: 'error.log',
-      level: 'error',
-      format: winston.format.json(),
-    })
-  );
-  logger.add(
-    new winston.transports.File({
-      filename: 'combined.log',
-      format: winston.format.json(),
-    })
-  );
-}
+// همیشه روی stdout/stderr؛ جمع‌کردن و چرخش لاگ کار Docker/سامانه مانیتورینگ است.
+const logger = winston.createLogger({
+  level: process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug'),
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.errors({ stack: true }),
+    isProduction ? winston.format.json() : winston.format.simple(),
+  ),
+  transports: [new winston.transports.Console()],
+});
 
 export default logger;
