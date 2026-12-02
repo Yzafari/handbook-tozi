@@ -29,7 +29,7 @@ export default function PaymentResult() {
       return;
     }
     if (!paymentId) {
-      setError(callbackMessage || (queryStatus === 'failed' ? 'پرداخت ناموفق بود یا نتیجه آن قابل بازیابی نیست.' : 'شناسه پرداخت یافت نشد.'));
+      setError(queryStatus === 'pending' ? null : (callbackMessage || (queryStatus === 'failed' ? 'پرداخت ناموفق بود یا نتیجه آن قابل بازیابی نیست.' : 'شناسه پرداخت یافت نشد.')));
       setLoading(false);
       return;
     }
@@ -78,6 +78,40 @@ export default function PaymentResult() {
   }
 
   const isSuccess = payment?.status === 'SUCCESS';
+  const isPending = payment?.status === 'PENDING' || queryStatus === 'pending';
+
+  // تأیید موقتاً ناموفق یا در انتظار تطبیق با درگاه: نه موفق، نه ناموفق.
+  if (!isSuccess && isPending) {
+    return (
+      <div className="container section payment-result">
+        <div className="payment-result__icon">⏳</div>
+        <h1 className="payment-result__title">در حال بررسی پرداخت</h1>
+        <p className="payment-result__msg">
+          در حال بررسی پرداخت؛ چند دقیقه بعد وضعیت را در پنل ببینید.
+        </p>
+        {payment && (
+          <dl className="payment-result__details">
+            <div>
+              <dt>شناسه پرداخت</dt>
+              <dd>{payment.id}</dd>
+            </div>
+            <div>
+              <dt>مبلغ</dt>
+              <dd>{formatToman(payment.amountToman)}</dd>
+            </div>
+          </dl>
+        )}
+        <div className="payment-result__actions">
+          <Link to="/dashboard" className="btn btn--primary">
+            داشبورد
+          </Link>
+          <Link to="/pricing" className="btn btn--outline">
+            بازگشت به پلن‌ها
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!isSuccess) {
     return (

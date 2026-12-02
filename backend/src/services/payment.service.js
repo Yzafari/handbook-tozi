@@ -6,6 +6,7 @@ import { activateSubscription } from './subscription.service.js';
 import { logEvent } from './audit.service.js';
 import { createNotification } from './notification.service.js';
 import { env } from '../config/env.js';
+import { isDefinitiveVerifyFailure } from './payment-errors.js';
 
 const DEFAULT_DURATION_DAYS = 30;
 const TOMAN_TO_RIAL = 10;
@@ -481,7 +482,12 @@ export async function handleCallback(params = {}, req) {
       authority,
     });
   } catch (error) {
-    await failPayment(payment, 'verification failed', req);
+    if (isDefinitiveVerifyFailure(error)) {
+      await failPayment(payment, 'verification rejected by gateway', req);
+    } else {
+      // خطای موقت: پرداخت PENDING می‌ماند و reconcilePayments دوباره تأیید می‌کند.
+      logger.warn(`Payment ${payment.id}: verification incomplete (${error?.code ?? error?.message}); left PENDING for reconciliation`);
+    }
     throw error;
   }
 
@@ -550,6 +556,38 @@ export async function expirePendingPayments() {
   return result.count;
 }
 
+export async function reconcilePayments({ limit = 200, concurrency = 5 } = {}) {
+  const now = Date.now();
+  const candidates = await prisma.payment.findMany({
+    where: {
+      authority: { not: null },
+      verifiedAt: null,
+      subscriptionId: null,
+      amountToman: { not: null },
+      status: { in: ['PENDING', 'FAILED'] },
+      createdAt: { gt: new Date(now - 6 * 60 * 60 * 1000), lt: new Date(now - 2 * 60 * 1000) },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+  let recovered = 0;
+  for (let i = 0; i < candidates.length; i += concurrency) {
+    const batch = candidates.slice(i, i + concurrency);
+    const results = await Promise.all(batch.map(async (payment) => {
+      try {
+        const verification = await verifyPayment({ amount: toRial(payment.amountToman), authority: payment.authority });
+        const outcome = await finalizePayment(payment, verification, undefined);
+        return outcome && outcome.alreadyProcessed === false ? 1 : 0;
+      } catch {
+        return 0; // پرداخت نشده یا درگاه در دسترس نیست؛ دست نزن
+      }
+    }));
+    recovered += results.reduce((a, b) => a + b, 0);
+  }
+  if (recovered > 0) logger.warn(`Reconciliation recovered ${recovered} paid payment(s).`);
+  return recovered;
+}
+
 export default {
   createPaymentRequest,
   handleCallback,
@@ -558,4 +596,5 @@ export default {
   getPaymentStatusByAuthority,
   toPublicPayment,
   expirePendingPayments,
+  reconcilePayments,
 };

@@ -1,11 +1,12 @@
 import cron from 'node-cron';
 import { expireDueSubscriptions, sendExpiryReminders } from './subscription.service.js';
-import { expirePendingPayments } from './payment.service.js';
+import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
 
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
+let isReconcileJobRunning = false;
 
 export function startCronJobs() {
   // در محیط تست، کرون‌جاب‌ها اجرا نشوند
@@ -41,6 +42,19 @@ export function startCronJobs() {
       logger.error('Error in payment expiry cron:', error);
     } finally {
       isPaymentJobRunning = false;
+    }
+  });
+
+  // هر ۱۰ دقیقه: پرداخت‌های PENDING/FAILED اخیر را با درگاه تطبیق بده
+  cron.schedule('*/10 * * * *', async () => {
+    if (isReconcileJobRunning) return;
+    isReconcileJobRunning = true;
+    try {
+      await reconcilePayments();
+    } catch (error) {
+      logger.error('Error in payment reconciliation cron:', error);
+    } finally {
+      isReconcileJobRunning = false;
     }
   });
 }

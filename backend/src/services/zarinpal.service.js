@@ -26,11 +26,12 @@ function getConfig() {
 
 function extractError(response) {
   const errors = response?.data?.errors;
-  if (Array.isArray(errors) && errors.length > 0) {
-    const first = errors[0];
+  // زرین‌پال خطا را هم آرایه برمی‌گرداند و هم شیء؛ بدون حالت دوم کد -50/-51/-54 گم می‌شود.
+  const first = Array.isArray(errors) ? errors[0] : errors;
+  if (first && typeof first === 'object') {
     return {
-      code: first?.code,
-      message: first?.message || 'Zarinpal request failed',
+      code: first.code,
+      message: first.message || 'Zarinpal request failed',
     };
   }
   return { code: undefined, message: 'Zarinpal request failed' };
@@ -129,6 +130,7 @@ export async function verifyPayment({ amount, authority }) {
     response = await axios.post(`${baseUrl}/verify.json`, payload, {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       timeout: 15000,
+      validateStatus: (status) => status < 500, // بدنهٔ خطای ۴xx زرین‌پال را بخوان؛ فقط ۵xx و قطعی شبکه موقتی حساب شود
     });
   } catch (error) {
     logger.error('Zarinpal verifyPayment network error:', error?.message);

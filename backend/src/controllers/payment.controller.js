@@ -10,6 +10,8 @@ export const requestPayment = asyncHandler(async (req, res) => {
   return created(res, result, 'درخواست پرداخت با موفقیت ایجاد شد');
 });
 
+const statusParam = (p) => (p?.status === 'SUCCESS' ? 'success' : p?.status === 'PENDING' ? 'pending' : 'failed');
+
 function paymentResultRedirect(res, paymentId, status, message) {
   const target = new URL('/payment/result', env.FRONTEND_URL);
   if (paymentId) target.searchParams.set('paymentId', paymentId);
@@ -23,10 +25,10 @@ export const verifyCallback = asyncHandler(async (req, res) => {
   const params = { authority, status: req.query.status || req.query.Status };
   try {
     const result = await paymentService.handleCallback(params, req);
-    return paymentResultRedirect(res, result.payment?.id, result.payment?.status === 'SUCCESS' ? 'success' : 'failed');
+    return paymentResultRedirect(res, result.payment?.id, statusParam(result.payment));
   } catch (error) {
     const payment = await paymentService.getPaymentStatusByAuthority(authority).catch(() => null);
-    if (payment) return paymentResultRedirect(res, payment.id, payment.status === 'SUCCESS' ? 'success' : 'failed', error instanceof AppError ? error.message : 'تأیید پرداخت انجام نشد؛ وضعیت تراکنش را از پنل کاربری بررسی کنید.');
+    if (payment) return paymentResultRedirect(res, payment.id, statusParam(payment), statusParam(payment) === 'pending' ? undefined : (error instanceof AppError ? error.message : 'تأیید پرداخت انجام نشد؛ وضعیت تراکنش را از پنل کاربری بررسی کنید.'));
     return paymentResultRedirect(res, null, 'failed', 'نتیجه پرداخت قابل بازیابی نیست؛ با پشتیبانی تماس بگیرید.');
   }
 });
