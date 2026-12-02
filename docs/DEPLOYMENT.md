@@ -35,6 +35,34 @@ Compose از تصاویر `backend/Dockerfile` و `frontend/Dockerfile` ساخت
 - برای اجرای محلی سرویس‌های دیتاسنتر: `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d opensearch redis document-storage`. برای Workerهای جداگانهٔ ایندکس و OCR، `WORKER_DATABASE_URL` را در `backend/.env` تنظیم و `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d document-index-worker ocr-worker` را اجرا کنید. برای استقرار واقعی، Storage و OpenSearch را روی میزبان‌های جدا با دیسک پایدار، Snapshot و Backup مستقل مستقر کنید.
 - قبل از هر Migration نسخه پشتیبان و برنامه بازگشت داشته باشید.
 
+## OpenSearch: رمز admin و TLS
+
+- PKI و رمز admin با یک دستور ساخته می‌شوند:
+  `OPENSEARCH_ADMIN_PASS='<رمز قوی>' ./deploy/generate-certs.sh`
+  خروجی در `certs/` است و در git نادیده گرفته می‌شود.
+- **تنها منبع حقیقت رمز admin، فایل `certs/internal_users.yml` است.** اسکریپت مقدار `OPENSEARCH_ADMIN_PASS` را با bcrypt هش می‌کند و در کلید `admin.hash` می‌نویسد. `docker-compose.datacenter.yml` همین فایل را روی نسخهٔ داخل ایمیج مونت می‌کند و پلاگین امنیتی در اولین بوت (به‌خاطر `plugins.security.allow_default_init_securityindex=true`) ایندکس امنیتی را از آن می‌سازد.
+- `OPENSEARCH_INITIAL_ADMIN_PASSWORD` عمداً تنظیم **نمی‌شود**: آن متغیر فقط توسط `install_demo_configuration.sh` خوانده می‌شود و با `DISABLE_INSTALL_DEMO_CONFIG=true` این اسکریپت هرگز اجرا نمی‌شود. نگه‌داشتنش فقط این توهم را می‌ساخت که رمز از env می‌آید.
+- کلاینت‌ها (`backend` و هر دو ورکر) با `OPENSEARCH_USERNAME=admin` و `OPENSEARCH_PASSWORD=${OPENSEARCH_ADMIN_PASS}` وصل می‌شوند؛ یعنی همان رمزی که در `internal_users.yml` هش شده است. روی خود سرویس `opensearch` این دو متغیر فقط برای healthcheck خوانده می‌شوند و OpenSearch آن‌ها را به‌عنوان setting نمی‌شناسد.
+- اعتماد TLS از `certs/root-ca.pem` می‌آید که با `NODE_EXTRA_CA_CERTS` در همهٔ کانتینرها مونت شده است.
+
+### اگر بوت OpenSearch یا ورود ناموفق بود
+
+1. لاگ را ببینید: `docker compose -f docker-compose.datacenter.yml logs opensearch | tail -50`
+2. اگر خطا مربوط به ایندکس امنیتی یا رمز بود، پیکربندی امنیتی را دستی اعمال کنید (با گواهی admin که همان اسکریپت ساخته است):
+
+   ```bash
+   docker compose -f docker-compose.datacenter.yml exec opensearch \
+     bash plugins/opensearch-security/tools/securityadmin.sh \
+       -cd config/opensearch-security \
+       -icl -nhnv -h localhost -p 9200 \
+       -cacert config/certs/root-ca.pem \
+       -cert config/certs/admin.pem \
+       -key config/certs/admin-key.pem
+   ```
+
+3. صحت را بررسی کنید: `curl --cacert certs/root-ca.pem -u admin:"$OPENSEARCH_ADMIN_PASS" https://127.0.0.1:9200/_cluster/health` باید 200 بدهد و همان درخواست بدون `-u` باید 401 بدهد.
+4. **تغییر رمز روی volume موجود**: ایندکس امنیتی فقط یک‌بار ساخته می‌شود، پس عوض‌کردن `OPENSEARCH_ADMIN_PASS` یا `internal_users.yml` به‌تنهایی اثری ندارد. `rm -rf certs` بزنید، اسکریپت را با رمز جدید اجرا کنید و بعد دستور `securityadmin.sh` بند ۲ را اجرا کنید تا اعمال شود. اگر داده‌ای ندارید، ساده‌ترین مسیر پاک‌کردن volume (`docker compose -f docker-compose.datacenter.yml down -v`) و بوت تازه است.
+
 ## Frontend پنل مدیریت
 1. وارد پوشه `frontend` شوید.
 2. `npm ci` را اجرا کنید.

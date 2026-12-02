@@ -10,8 +10,17 @@
 #
 #   OPENSEARCH_ADMIN_PASS='<strong password>' ./deploy/generate-certs.sh
 #
-# Re-running replaces the existing PKI, so rotate by re-running and restarting
-# the stack (data volumes are untouched).
+# Where the OpenSearch admin password comes from: this script is the only
+# producer. It bcrypt-hashes OPENSEARCH_ADMIN_PASS into certs/internal_users.yml,
+# which docker-compose.datacenter.yml mounts over the image's copy; the security
+# plugin builds its security index from that file on first boot. The stack does
+# NOT set OPENSEARCH_INITIAL_ADMIN_PASSWORD, because that variable is read only by
+# install_demo_configuration.sh, which DISABLE_INSTALL_DEMO_CONFIG=true skips.
+#
+# Rotation needs two steps, because the security index is created once and is not
+# rebuilt from this file on later boots: regenerate the PKI + hash here, then
+# apply the new configuration with securityadmin.sh (see docs/DEPLOYMENT.md).
+# The directory is never overwritten automatically; delete certs/ to rotate.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

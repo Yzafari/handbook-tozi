@@ -17,7 +17,9 @@ services:
       plugins.security.disabled: "false"
       plugins.security.allow_default_init_securityindex: "true"
       # Certificates come from the mounted PKI, so the bundled demo installer
-      # (which would generate its own CA and rewrite opensearch.yml) is off.
+      # (which would generate its own CA and rewrite opensearch.yml) is off. It is
+      # also the only consumer of OPENSEARCH_INITIAL_ADMIN_PASSWORD, which is why
+      # that variable is intentionally absent below.
       DISABLE_INSTALL_DEMO_CONFIG: "true"
       plugins.security.ssl.http.enabled: "true"
       plugins.security.ssl.http.pemcert_filepath: /usr/share/opensearch/config/certs/node.pem
@@ -29,9 +31,13 @@ services:
       plugins.security.ssl.transport.pemtrustedcas_filepath: /usr/share/opensearch/config/certs/root-ca.pem
       plugins.security.authcz.admin_dn: '["CN=admin"]'
       plugins.security.nodes_dn: '["CN=opensearch"]'
-      # Password for the admin user in the mounted internal_users.yml; required
-      # from the environment and never stored in this file.
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASS:?Set OPENSEARCH_ADMIN_PASS (see deploy/generate-certs.sh)}
+      # The admin password has exactly one source: the mounted
+      # certs/internal_users.yml (bcrypt hash of OPENSEARCH_ADMIN_PASS written by
+      # deploy/generate-certs.sh) and the security index it initializes. No
+      # password is set here or in the image.
+      #
+      # The two variables below are not OpenSearch settings: the container
+      # healthcheck reads them to authenticate, so they must match that hash.
       OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
       OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASS:?Set OPENSEARCH_ADMIN_PASS (see deploy/generate-certs.sh)}
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
