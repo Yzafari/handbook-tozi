@@ -1,8 +1,8 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createHmac } from 'node:crypto';
-import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
+import { signDownloadToken, verifyDownloadToken } from '../../utils/download-token.js';
 import { promises as fs } from 'node:fs';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok, created, AppError } from '../../utils/response.util.js';
@@ -44,6 +44,7 @@ export const content = asyncHandler(async (req, res) => {
     if (value) res.setHeader(header, value);
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'private, no-store');
   if (!response.body) return res.end();
   return pipeline(Readable.fromWeb(response.body), res);
@@ -68,10 +69,10 @@ export const createOpenLink = asyncHandler(async (req, res) => {
     const url = `${base}/public/files/${encodeURIComponent(storageKey)}?token=${encodeURIComponent(token)}`;
     return ok(res, { url, expiresInSeconds: 120, delivery: 'direct-storage' });
   }
-  const token = jwt.sign({
+  const token = signDownloadToken({
     sub: req.user?.id ?? 'guest', role: req.user?.role ?? 'GUEST', jobRole: req.user?.jobRole ?? null,
     purpose: 'document-content', docId: document.id,
-  }, env.JWT_ACCESS_SECRET, { expiresIn: '60s', audience: 'document-content' });
+  });
   const url = `${req.protocol}://${req.get('host')}/api/v1/documents/${encodeURIComponent(document.id)}/content?downloadToken=${encodeURIComponent(token)}`;
   return ok(res, { url, expiresInSeconds: 60, delivery: 'api-proxy' });
 });
@@ -81,7 +82,7 @@ export function contentTokenAuth(req, res, next) {
   const token = req.query.downloadToken;
   if (typeof token !== 'string' || !token) return next(new AppError(401, 'UNAUTHORIZED', 'دسترسی به سند نیازمند ورود است'));
   try {
-    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { audience: 'document-content' });
+    const payload = verifyDownloadToken(token);
     if (payload.purpose !== 'document-content' || payload.docId !== req.params.id) throw new Error('invalid content token');
     req.user = payload.sub === 'guest' ? null : { id: payload.sub, role: payload.role, jobRole: payload.jobRole ?? null };
     return next();

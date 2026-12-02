@@ -19,7 +19,10 @@ export function signAccessToken(payload) {
 }
 
 export function verifyAccessToken(token) {
-  return jwt.verify(token, getAccessSecret(), { algorithms: [ALGORITHM] });
+  const decoded = jwt.verify(token, getAccessSecret(), { algorithms: [ALGORITHM] });
+  // دفاع دوم: توکن‌های هدف‌دار (purpose/aud) هرگز access token نیستند.
+  if (decoded.aud || decoded.purpose) throw new jwt.JsonWebTokenError('not an access token');
+  return decoded;
 }
 
 export function hashToken(token) {
