@@ -91,7 +91,7 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="home-page">
+    <div>
       {/* Hero */}
       <section className="hero">
         <div className="hero__bg" aria-hidden="true" />

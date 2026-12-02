@@ -24,7 +24,7 @@ export default function Dashboard() {
       const notifPayload = notifRes?.data?.data;
       setNotifications(Array.isArray(notifPayload) ? notifPayload : notifPayload?.items ?? []);
     } catch (err) {
-      setError(getErrorMessage(err) || 'خطا در دریافت اطلاعات داشبورد');
+      setError(getErrorMessage(err, 'خطا در دریافت اطلاعات داشبورد'));
     } finally {
       setLoading(false);
     }
@@ -41,7 +41,7 @@ export default function Dashboard() {
       setShowCancelModal(false);
       await fetchDashboard();
     } catch (err) {
-      toast.error(getErrorMessage(err) || 'خطا در لغو اشتراک');
+      toast.error(getErrorMessage(err, 'خطا در لغو اشتراک'));
     } finally {
       setCanceling(false);
     }
@@ -54,7 +54,7 @@ export default function Dashboard() {
         prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
       );
     } catch (err) {
-      toast.error(getErrorMessage(err) || 'خطا در علامت‌گذاری اعلان');
+      toast.error(getErrorMessage(err, 'خطا در علامت‌گذاری اعلان'));
     }
   };
 

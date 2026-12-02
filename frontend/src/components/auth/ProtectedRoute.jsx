@@ -32,7 +32,16 @@ export default function ProtectedRoute({ allowedRoles }) {
 
   // اگر کاربر احراز هویت نشده یا اطلاعات کاربر وجود ندارد، به صفحه لاگین هدایت شود
   if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    // Keep the full path (pathname + search) as a plain string so Login can hand
+    // it straight to navigate(); object shapes were the reason the destination
+    // was lost after signing in.
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
 
   // بررسی دسترسی بر اساس نقش کاربر (در صورت نیاز)

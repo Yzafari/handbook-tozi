@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { resolveReturnPath } from '../utils/navigation';
 import LoginForm from '../components/auth/LoginForm';
 import Toast from '../components/ui/Toast';
 
@@ -12,14 +13,13 @@ export default function Login() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      const from = location.state?.from?.pathname;
-      if (from) {
-        navigate(from, { replace: true });
-      } else if (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') {
-        navigate('/admin', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
-      }
+      const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+      // `from` may be a plain path (PlanCards/PaymentResult/ProtectedRoute) or a
+      // location object (older callers); resolveReturnPath normalizes both so the
+      // checkout link survives the login round trip.
+      navigate(resolveReturnPath(location.state?.from, isAdmin ? '/admin' : '/dashboard'), {
+        replace: true,
+      });
     }
   }, [isAuthenticated, isLoading, user, navigate, location.state]);
 

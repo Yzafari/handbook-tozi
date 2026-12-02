@@ -35,7 +35,7 @@ export default function Pricing() {
   });
 
   return (
-    <div className="pricing-page">
+    <div>
       <section className="section">
         <div className="container">
           <h1 className="section__title">پلن‌های اشتراک</h1>

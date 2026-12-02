@@ -12,6 +12,16 @@ import { logout as logoutSession } from '../services/auth.service';
 
 export const AuthContext = createContext(null);
 
+// The backend sends a single `role` string, but older payloads and tests use a
+// `roles` array. Normalizing both here keeps every caller free of that detail.
+function rolesOf(user) {
+  if (!user) return [];
+  const raw = Array.isArray(user.roles) ? user.roles : [user.role];
+  return raw
+    .filter((role) => typeof role === 'string' && role.trim())
+    .map((role) => role.trim().toUpperCase());
+}
+
 const isValidUser = (user) =>
   Boolean(
     user &&
@@ -131,6 +141,21 @@ export const AuthProvider = ({ children }) => {
     return extractUser(response);
   };
 
+  const hasRole = useCallback(
+    (role) => typeof role === 'string' && role.trim() !== '' && rolesOf(user).includes(role.trim().toUpperCase()),
+    [user],
+  );
+
+  const hasAnyRole = useCallback(
+    (...roles) => {
+      const owned = rolesOf(user);
+      return roles
+        .flat()
+        .some((role) => typeof role === 'string' && owned.includes(role.trim().toUpperCase()));
+    },
+    [user],
+  );
+
   const logout = useCallback(async () => {
     try {
       const csrfToken = await ensureCsrfToken();
@@ -150,6 +175,8 @@ export const AuthProvider = ({ children }) => {
         user,
         isAuthenticated: Boolean(user),
         isLoading: loading,
+        hasRole,
+        hasAnyRole,
         login,
         register,
         logout,

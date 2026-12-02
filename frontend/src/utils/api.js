@@ -182,12 +182,18 @@ export async function unwrap(promise) {
   return response?.data?.data;
 }
 
-export const getErrorMessage = (error) => {
+// `fallback` is the caller's context-specific message (for example
+// "دریافت فهرست کاربران انجام نشد."). It used to be silently dropped, which is
+// why every admin screen showed a generic message. Server-provided messages
+// always win; the fallback only covers client-side failures.
+export const getErrorMessage = (error, fallback) => {
   const envelopeMessage = error?.response?.data?.error?.message;
   const legacyMessage = error?.response?.data?.message;
+  const hasFallback = typeof fallback === 'string' && fallback.trim() !== '';
 
   if (typeof envelopeMessage === 'string' && envelopeMessage.trim()) return envelopeMessage;
   if (typeof legacyMessage === 'string' && legacyMessage.trim()) return legacyMessage;
+  if (hasFallback) return fallback;
   if (error?.code === 'ERR_NETWORK') return 'ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.';
   return error?.message || 'خطایی رخ داد. لطفاً دوباره تلاش کنید.';
 };

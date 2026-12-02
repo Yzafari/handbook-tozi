@@ -65,8 +65,11 @@ describe('PaymentResult', () => {
       payment: { id: 'pay-1', status: 'PENDING', amountToman: 100000 },
     });
     renderAt('?status=success&paymentId=pay-1');
-    await waitFor(() => expect(screen.getByText('پرداخت ناموفق')).toBeInTheDocument());
+    // A PENDING answer is its own state (the reconcile worker still has to
+    // confirm it), so the page must claim neither success nor failure.
+    await waitFor(() => expect(screen.getByText('در حال بررسی پرداخت')).toBeInTheDocument());
     expect(screen.queryByText('پرداخت موفق')).not.toBeInTheDocument();
+    expect(screen.queryByText('پرداخت ناموفق')).not.toBeInTheDocument();
   });
 
   it('shows error if paymentId missing', async () => {
