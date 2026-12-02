@@ -19,16 +19,6 @@ type CalculationEntry = { id: string; expression: string; result: string; create
 type Tab = 'Calc' | 'Complex' | 'Convert' | 'Graph';
 const TAB_LABELS: Record<Tab, string> = { Calc: 'محاسبه', Complex: 'مختلط', Convert: 'تبدیل واحد', Graph: 'نمودار' };
 
-/**
- * Degree mode is applied to the whole expression once, with parenthesis-aware
- * rewriting of each trig argument. Rewriting the display text separately (as
- * the old preview did) produced a different value from the one the Calculate
- * button returned.
- */
-function toRadians(expression: string): string {
-  return expression.replace(/\b(sin|cos|tan)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gi,
-    (_match, fn: string, arg: string) => `${fn}((${arg})*pi/180)`);
-}
 type Complex = { re: number; im: number };
 
 type GraphFunction = { id: string; expression: string; color: string };
@@ -184,16 +174,13 @@ export default function CalculatorScreen() {
     return formatCalculatorResult(value);
   }, [notation, fixDigits]);
 
-  const preparedExpression = useMemo(
-    () => (angleMode === 'RAD' ? fromFa(expression) : toRadians(fromFa(expression))),
-    [expression, angleMode],
-  );
+  const preparedExpression = useMemo(() => fromFa(expression), [expression]);
 
   const preview = useMemo(() => {
     if (!preparedExpression.trim()) return null;
-    try { return formatDisplay(evaluateExpression(preparedExpression)); }
+    try { return formatDisplay(evaluateExpression(preparedExpression, { angleMode })); }
     catch { return null; }
-  }, [preparedExpression, formatDisplay]);
+  }, [preparedExpression, formatDisplay, angleMode]);
 
   const pressKey = (key: string) => {
     setError('');
@@ -214,7 +201,7 @@ export default function CalculatorScreen() {
 
   const calculate = async () => {
     try {
-      const value = evaluateExpression(preparedExpression);
+      const value = evaluateExpression(preparedExpression, { angleMode });
       setResult(formatDisplay(value));
       setError('');
 
@@ -262,7 +249,7 @@ export default function CalculatorScreen() {
         for (let i = 0; i <= GRAPH_SAMPLES; i++) {
           const x = -range + (2 * range * i / GRAPH_SAMPLES);
           const formula = item.expression.replace(/\bx\b/gi, `(${x})`);
-          const value = evaluateExpression(angleMode === 'RAD' ? fromFa(formula) : toRadians(fromFa(formula)));
+          const value = evaluateExpression(fromFa(formula), { angleMode });
           if (!Number.isFinite(value)) {
             throw new Error(`تابع ${item.expression.trim()} در این بازه مقدار نامعتبر دارد`);
           }

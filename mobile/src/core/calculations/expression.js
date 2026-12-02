@@ -9,7 +9,8 @@ export function normalizeExpression(value) {
   return String(value)
     .replace(/[۰-۹٠-٩]/g, digit => DIGITS[digit])
     .replace(/[٫·]/g, '.')
-    .replace(/[٬،,]/g, '')
+    .replace(/٬/g, '')
+    .replace(/(\d)[,،](?=\d{3}(?!\d))/g, '$1')
     .replace(/[×✕]/g, '*')
     .replace(/[÷]/g, '/')
     .replace(/[−–]/g, '-')
@@ -71,6 +72,9 @@ function tokenize(input) {
     }
 
     const char = source[index];
+    if (char === ',' || char === '،') {
+      throw new Error('برای اعشار از نقطه یا ٫ استفاده کنید؛ ویرگول مجاز نیست');
+    }
     if ('+-*/^()%'.includes(char)) {
       tokens.push({ type: char, value: char });
       index += 1;
@@ -87,7 +91,17 @@ function tokenize(input) {
   return tokens;
 }
 
-export function evaluateExpression(expression) {
+const TRIG_FUNCTIONS = new Set(['sin', 'cos', 'tan']);
+const INVERSE_TRIG_FUNCTIONS = new Set(['asin', 'acos', 'atan']);
+
+/**
+ * @param {string} expression
+ * @param {{ angleMode?: 'DEG' | 'RAD' }} [options]
+ *   DEG: sin/cos/tan ورودی را درجه می‌گیرند و asin/acos/atan درجه برمی‌گردانند.
+ *   پیش‌فرض RAD است تا فراخوانی‌های قبلی تغییر نکنند.
+ */
+export function evaluateExpression(expression, options = {}) {
+  const degrees = options?.angleMode === 'DEG';
   const tokens = tokenize(expression);
   let position = 0;
 
@@ -131,7 +145,9 @@ export function evaluateExpression(expression) {
         throw new Error('پرانتز تابع بسته نشده است');
       }
 
-      const result = fn(argument);
+      const input = degrees && TRIG_FUNCTIONS.has(token.value) ? (argument * Math.PI) / 180 : argument;
+      let result = fn(input);
+      if (degrees && INVERSE_TRIG_FUNCTIONS.has(token.value)) result = (result * 180) / Math.PI;
 
       if (!Number.isFinite(result)) {
         throw new Error('ورودی تابع خارج از دامنه مجاز است');
@@ -162,6 +178,19 @@ export function evaluateExpression(expression) {
       }
 
       take();
+
+      // «100 - 20%» و «100 + 10%»: درصد از عملوند چپ حساب می‌شود (80 و 110).
+      if (
+        (operator.type === '+' || operator.type === '-') &&
+        tokens[position]?.type === 'number' &&
+        tokens[position + 1]?.type === '%' &&
+        (tokens[position + 2] === undefined || ['+', '-', ')'].includes(tokens[position + 2].type))
+      ) {
+        const percent = (left * tokens[position].value) / 100;
+        position += 2;
+        left = operator.type === '+' ? left + percent : left - percent;
+        continue;
+      }
 
       const right = parseExpression(
         precedence + (operator.type === '^' ? 0 : 1)
