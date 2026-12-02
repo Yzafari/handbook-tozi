@@ -147,6 +147,8 @@ export const UTILIZATION_LABELS: Record<UtilizationLevel, string> = {
 };
 
 export function classifyUtilization(ratio: number): UtilizationLevel {
+  // مقدار غیرعددی هرگز نباید «ایده‌آل» دیده شود.
+  if (!Number.isFinite(ratio)) return 3;
   if (ratio >= 2) return 3;
   if (ratio > 1) return 2;
   if (ratio >= 0.7) return 1;
@@ -154,12 +156,14 @@ export function classifyUtilization(ratio: number): UtilizationLevel {
 }
 
 export function classifyWind(windSpeed: number): UtilizationLevel {
+  if (!Number.isFinite(windSpeed)) return 2;
   if (windSpeed >= 35) return 2;
   if (windSpeed >= 25) return 1;
   return 0;
 }
 
 export function classifyClearance(clearance: number, minimum: number): UtilizationLevel {
+  if (!Number.isFinite(clearance) || !Number.isFinite(minimum)) return 2;
   if (clearance < minimum) return 2;
   if (clearance < minimum + 0.5) return 1;
   return 0;
@@ -252,6 +256,14 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
   if (!pole) throw new Error('پایه انتخاب‌شده شناخته نشد.');
   if (!(input.span > 0)) throw new Error('طول اسپن باید بزرگ‌تر از صفر باشد.');
   if (!(input.windSpeed >= 0)) throw new Error('سرعت باد نمی‌تواند منفی باشد.');
+  if (!Number.isFinite(input.span) || input.span > 1000) throw new Error('طول اسپن نامعتبر است (حداکثر ۱۰۰۰ متر).');
+  if (!Number.isFinite(input.windSpeed) || input.windSpeed > 100) throw new Error('سرعت باد نامعتبر است (حداکثر ۱۰۰ متر بر ثانیه).');
+  if (!Number.isFinite(input.temperature) || input.temperature < -60 || input.temperature > 120) {
+    throw new Error('دما باید بین ۶۰- تا ۱۲۰ درجه سانتی‌گراد باشد.');
+  }
+  if (input.poleType === 'angle' && (!Number.isFinite(input.lineAngle) || input.lineAngle < 0 || input.lineAngle > 180)) {
+    throw new Error('زاویه خط باید بین ۰ تا ۱۸۰ درجه باشد.');
+  }
 
   const span = input.span;
   const weight = conductor.weight * 0.981;
@@ -279,13 +291,21 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
     let low = 0.001;
     let high = 100;
 
+    // ریشه باید داخل بازه باشد؛ قبلاً شکست جست‌وجو بی‌صدا لبه بازه (100) را جواب می‌داد.
+    if (!(equation(low) < 0 && equation(high) > 0)) {
+      throw new Error('محاسبه برای این شرایط همگرا نشد؛ ورودی‌ها را بررسی کنید.');
+    }
+
     for (let i = 0; i < 60; i += 1) {
       const mid = (low + high) / 2;
       if (equation(mid) > 0) high = mid;
       else low = mid;
     }
 
-    return { stress: (low + high) / 2, windPressure, windPerMetre };
+    const stress = (low + high) / 2;
+    if (!Number.isFinite(stress)) throw new Error('محاسبه تنش هادی به عدد معتبر نرسید.');
+
+    return { stress, windPressure, windPerMetre };
   };
 
   const state = stateAt(input.temperature, input.windSpeed);

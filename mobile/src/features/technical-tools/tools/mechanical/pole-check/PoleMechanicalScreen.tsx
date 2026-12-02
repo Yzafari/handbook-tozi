@@ -130,13 +130,15 @@ export default function PoleMechanicalScreen() {
 
   let result = null;
   let maxSpan = 0;
+  let inputError = '';
 
   if (input) {
     try {
       result = calculatePoleMechanics(input);
       maxSpan = findMaxSpan(input);
-    } catch {
+    } catch (error) {
       result = null;
+      inputError = error instanceof Error ? error.message : 'محاسبه انجام نشد.';
     }
   }
 
@@ -340,8 +342,14 @@ export default function PoleMechanicalScreen() {
             </AnimatedDiagramFrame>
           ) : (
             <View className="items-center rounded-2xl border border-dashed border-gray-300 px-4 py-10 dark:border-gray-700">
-              <Text className="text-sm text-gray-500 dark:text-gray-400">
-                برای مشاهده شماتیک، اسپن، باد و دما را عددی وارد کنید.
+              <Text
+                className={
+                  inputError
+                    ? 'text-center text-sm leading-6 text-red-600 dark:text-red-400'
+                    : 'text-sm text-gray-500 dark:text-gray-400'
+                }
+              >
+                {inputError || 'برای مشاهده شماتیک، اسپن، باد و دما را عددی وارد کنید.'}
               </Text>
             </View>
           )}
