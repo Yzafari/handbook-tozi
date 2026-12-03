@@ -1,11 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { AuthProvider } from '../../../context/AuthContext';
+import { ToastProvider } from '../../../context/ToastContext';
 import Users from '../Users';
 
 it('renders admin Users without crashing', () => {
   render(
     <AuthProvider value={{ user: { id: 1, roles: ['admin'] }, hasRole: () => true }}>
-      <Users />
+      <ToastProvider>
+        <Users />
+      </ToastProvider>
     </AuthProvider>
   );
   expect(screen.getByRole('heading', { name: /مدیریت کاربران/i })).toBeInTheDocument();
@@ -14,8 +17,10 @@ it('renders admin Users without crashing', () => {
 it('hasRole callback is available', () => {
   render(
     <AuthProvider value={{ user: { id: 1, roles: ['admin'] }, hasRole: () => true }}>
-      <Users />
+      <ToastProvider>
+        <Users />
+      </ToastProvider>
     </AuthProvider>
   );
-  expect(screen.getByRole('button', { name: /جدول کاربران/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /فهرست کاربران/i })).toBeInTheDocument();
 });

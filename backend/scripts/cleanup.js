@@ -1,4 +1,4 @@
-import prisma from '../config/database.js';
+import prisma from '../src/config/database.js';
 
 // Daily cleanup cron job
 // Runs at 02:00 UTC every day
