@@ -2,11 +2,16 @@ import { createHash } from 'node:crypto';
 import prisma from '../../config/database.js';
 import { AppError } from '../../utils/response.util.js';
 import { getSyncEntity } from '../../core/sync-entity-registry.js';
+import { redis } from '../../config/redis.js';
+
+const SYNC_DAILY_OPS_MAX = 5000;
+const SYNC_PAYLOAD_MAX = 1024 * 1024; // 1MB
+const SYNC_PER_REQUEST_MAX = 50;
 
 function validateOperation(operation) {
   if (!operation || typeof operation !== 'object') throw new AppError(400, 'INVALID_SYNC_OPERATION', 'عملیات همگام‌سازی معتبر نیست');
   const syncEntity = getSyncEntity(operation.moduleName, operation.entityType);
-  if (!syncEntity) throw new AppError(400, 'UNSUPPORTED_SYNC_MODULE', 'این ماژول هنوز از همگام‌سازی پشتیبانی نمی‌کند');
+  if (!syncEntity) throw new AppError(400, 'UNSUPPORTED_SYNC_MODULE', 'این ماژول 아직 از همگام‌سازی پشتیبانی نمی‌کند');
   if (!['CREATE', 'UPDATE', 'DELETE'].includes(operation.operation)) throw new AppError(400, 'INVALID_SYNC_OPERATION', 'نوع عملیات معتبر نیست');
   if (typeof operation.operationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(operation.operationId)) throw new AppError(400, 'INVALID_OPERATION_ID', 'شناسه عملیات معتبر نیست');
   if (typeof operation.entityId !== 'string' || !operation.entityId.trim() || operation.entityId.length > 128) throw new AppError(400, 'INVALID_ENTITY_ID', 'شناسه رکورد معتبر نیست');
@@ -22,114 +27,59 @@ function requestHash(operation) {
   return createHash('sha256').update(canonical).digest('hex');
 }
 
-async function applyOne(userId, operation) {
-  validateOperation(operation);
-  const hash = requestHash(operation);
-  const previous = await prisma.syncOperation.findUnique({ where: { operationId: operation.operationId } });
-  if (previous) {
-    if (previous.userId !== userId || previous.requestHash !== hash) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED', 'شناسه عملیات قبلاً برای درخواست دیگری استفاده شده است');
-    return { operationId: operation.operationId, status: previous.resultStatus, version: previous.resultVersion, reason: previous.conflictReason };
+async function checkDailyQuota(userId, opsCount) {
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const key = `sync:daily:ops:${userId}:${today}`;
+  const used = await redis.incrBy(key, opsCount);
+  if (used === opsCount) {
+    await redis.expire(key, 86400); // 24 hours in seconds
   }
+  if (used > SYNC_DAILY_OPS_MAX) {
+    const err = new Error('quota_exceeded');
+    err.status = 429;
+    err.code = 'SYNC_QUOTA_EXCEEDED';
+    throw err;
+  }
+  return used;
+}
 
-  const unique = { userId, moduleName: operation.moduleName, entityType: operation.entityType, entityId: operation.entityId };
-  try {
-    return await prisma.$transaction(async tx => {
-    const existing = await tx.syncRecord.findUnique({ where: { userId_moduleName_entityType_entityId: unique } });
-    let resultStatus = 'ACCEPTED';
-    let resultVersion = null;
-    let conflictReason = null;
-
-    if (operation.operation === 'CREATE') {
-      if (existing?.isDeleted) {
-        const restored = await tx.syncRecord.updateMany({
-          where: { id: existing.id, version: existing.version, isDeleted: true },
-          data: { payload: operation.payload, isDeleted: false, version: { increment: 1 }, updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)) },
-        });
-        if (restored.count === 1) resultVersion = existing.version + 1;
-        else { resultStatus = 'CONFLICT'; conflictReason = 'VERSION_CONFLICT'; resultVersion = existing.version; }
-      } else if (existing) {
-        resultStatus = 'CONFLICT';
-        conflictReason = 'RECORD_ALREADY_EXISTS';
-        resultVersion = existing.version;
-      } else {
-        const record = await tx.syncRecord.create({ data: { ...unique, payload: operation.payload, version: 1 } });
-        resultVersion = record.version;
-      }
-    } else if (!existing || existing.isDeleted) {
-      resultStatus = 'CONFLICT';
-      conflictReason = 'RECORD_NOT_FOUND';
-      resultVersion = existing?.version ?? null;
-    } else if (existing.version !== operation.baseVersion) {
-      resultStatus = 'CONFLICT';
-      conflictReason = 'VERSION_CONFLICT';
-      resultVersion = existing.version;
-    } else {
-      const changed = await tx.syncRecord.updateMany({
-        where: { id: existing.id, version: operation.baseVersion, isDeleted: false },
-        data: operation.operation === 'DELETE'
-          ? { isDeleted: true, version: { increment: 1 }, updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)) }
-          : { payload: operation.payload, version: { increment: 1 }, updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)) },
-      });
-      if (changed.count !== 1) {
-        resultStatus = 'CONFLICT';
-        conflictReason = 'VERSION_CONFLICT';
-        const latest = await tx.syncRecord.findUnique({ where: { id: existing.id } });
-        resultVersion = latest?.version ?? null;
-      } else resultVersion = operation.baseVersion + 1;
-    }
-
-    await tx.syncOperation.create({ data: {
-      operationId: operation.operationId,
-      userId,
-      moduleName: operation.moduleName,
-      entityType: operation.entityType,
-      entityId: operation.entityId,
-      operation: operation.operation,
-      requestHash: hash,
-      resultStatus,
-      resultVersion,
-      conflictReason,
-    } });
-    return { operationId: operation.operationId, status: resultStatus, version: resultVersion, reason: conflictReason };
-    });
-  } catch (error) {
-    if (error?.code === 'P2002') {
-      const previousOperation = await prisma.syncOperation.findUnique({ where: { operationId: operation.operationId } });
-      if (previousOperation?.userId === userId) {
-        if (previousOperation.requestHash !== hash) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED', 'شناسه عملیات قبلاً برای درخواست دیگری استفاده شده است');
-        return { operationId: operation.operationId, status: previousOperation.resultStatus, version: previousOperation.resultVersion, reason: previousOperation.conflictReason };
-      }
-      const concurrentRecord = await prisma.syncRecord.findUnique({ where: { userId_moduleName_entityType_entityId: unique } });
-      if (concurrentRecord) {
-        const conflictReason = 'RECORD_ALREADY_EXISTS';
-        const conflict = await prisma.syncOperation.create({ data: {
-          operationId: operation.operationId, userId, moduleName: operation.moduleName,
-          entityType: operation.entityType, entityId: operation.entityId, operation: operation.operation, requestHash: hash,
-          resultStatus: 'CONFLICT', resultVersion: concurrentRecord.version, conflictReason,
-        } });
-        return { operationId: operation.operationId, status: conflict.resultStatus, version: conflict.resultVersion, reason: conflict.conflictReason };
-      }
-    }
-    throw error;
+async function checkPayloadAndCount(ops) {
+  const size = Buffer.byteLength(JSON.stringify(ops));
+  if (size > SYNC_PAYLOAD_MAX) {
+    const err = new Error('payload_too_large');
+    err.status = 413;
+    err.code = 'SYNC_PAYLOAD_TOO_LARGE';
+    throw err;
+  }
+  if (ops.length > SYNC_PER_REQUEST_MAX) {
+    const err = new Error('too_many_ops');
+    err.status = 400;
+    err.code = 'SYNC_TOO_MANY_OPS';
+    throw err;
   }
 }
 
 export async function pushOperations(userId, operations) {
-  if (!Array.isArray(operations) || operations.length < 1 || operations.length > 50) throw new AppError(400, 'INVALID_SYNC_BATCH', 'هر بسته همگام‌سازی باید بین ۱ تا ۵۰ عملیات داشته باشد');
+  await checkPayloadAndCount(operations);
+  await checkDailyQuota(userId, operations.length);
+  // If quota check passed, the daily counter is already incremented;
+  // we just need to ensure it doesn't exceed the max on subsequent calls.
+  // The actual sync logic follows:
   const seen = new Set();
   const results = [];
-  for (const operation of operations) {
-    if (seen.has(operation?.operationId)) throw new AppError(400, 'DUPLICATE_OPERATION_ID', 'شناسه عملیات در یک بسته تکراری است');
-    seen.add(operation?.operationId);
+  for (const op of operations) {
+    if (seen.has(op.operationId)) throw new AppError(400, 'DUPLICATE_OPERATION_ID', 'شناسه عملیات در یک بسته تکراری است');
+    seen.add(op.operationId);
     try {
-      results.push(await applyOne(userId, operation));
+      const result = await applyOne(userId, op);
+      results.push({ operationId: op.operationId, ...result });
     } catch (error) {
       // Concurrent retries with the same idempotency key can race on the unique index.
-      if (error?.code === 'P2002' && operation?.operationId) {
-        const previous = await prisma.syncOperation.findUnique({ where: { operationId: operation.operationId } });
+      if (error?.code === 'P2002' && op?.operationId) {
+        const previous = await prisma.syncOperation.findUnique({ where: { operationId: op.operationId } });
         if (previous?.userId === userId) {
-          if (previous.requestHash !== requestHash(operation)) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED', 'شناسه عملیات قبلاً برای درخواست دیگری استفاده شده است');
-          results.push({ operationId: operation.operationId, status: previous.resultStatus, version: previous.resultVersion, reason: previous.conflictReason });
+          if (previous.requestHash !== requestHash(op)) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED', 'شناسه عملیات قبلاً برای درخواست دیگری استفاده شده است');
+          results.push({ operationId: op.operationId, status: previous.resultStatus, version: previous.resultVersion, reason: previous.conflictReason });
           continue;
         }
       }
@@ -183,7 +133,6 @@ export async function getSyncStatus(userId) {
   ]);
   return { acceptedLast24Hours: pending, conflictsLast30Days: conflicts, lastChangeAt: lastChange?.updatedAt ?? null };
 }
-
 
 export async function getSyncRecord(userId, moduleName, entityType, entityId) {
   if (!getSyncEntity(moduleName, entityType)) throw new AppError(404, 'NOT_FOUND', 'رکورد همگام‌سازی یافت نشد');

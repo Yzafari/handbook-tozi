@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -258,7 +258,10 @@ export default function Users() {
   const [pendingAction, setPendingAction] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  const loadRequestIdRef = useRef(0);
+
   const loadUsers = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     setLoadError(false);
 
@@ -272,14 +275,16 @@ export default function Users() {
 
     try {
       const response = await fetchAdminUsers(params);
+      if (requestId !== loadRequestIdRef.current) return;
       const normalized = normalizeList(response);
       setRows(normalized.items);
       setMeta(normalized.meta);
     } catch (error) {
+      if (requestId !== loadRequestIdRef.current) return;
       setLoadError(true);
       toast.error(getErrorMessage(error, 'دریافت فهرست کاربران انجام نشد.'));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, roleFilter, activeFilter, toast]);
 

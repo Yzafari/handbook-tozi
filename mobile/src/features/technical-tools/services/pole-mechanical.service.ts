@@ -23,7 +23,7 @@ export type ConductorSpec = {
   area: number;
   /** Diameter, mm. */
   diameter: number;
-  /** Weight per metre, daN/m. */
+  /** Weight per metre, kg/m (×0.981 → daN/m in calculations). */
   weight: number;
   /** Ultimate tensile strength, daN. */
   uts: number;

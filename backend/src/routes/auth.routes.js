@@ -16,5 +16,7 @@ router.post('/csrf-token', issueCsrfToken); // backward compatibility
 router.post('/refresh', sessionLimiter, csrfProtect, refreshHandler);
 router.post('/logout', sessionLimiter, csrfProtect, logoutHandler);
 router.post('/change-password', authLimiter, authenticate, validate(changePasswordSchema), changePasswordHandler);
+router.post('/account/delete', authLimiter, authenticate, deleteAccountHandler);
+router.get('/account/export', authLimiter, authenticate, exportAccountHandler);
 
 export default router;

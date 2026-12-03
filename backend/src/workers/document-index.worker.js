@@ -38,6 +38,7 @@ function detectLanguage(text) {
 async function claimJob() {
   const now = new Date();
   const staleBefore = new Date(now.getTime() - 10 * 60 * 1000);
+  const maxAttempts = process.env.DOCUMENT_WORKER_MAX_ATTEMPTS ? Number(process.env.DOCUMENT_WORKER_MAX_ATTEMPTS) : 5;
   const job = await prisma.documentIndexJob.findFirst({
     where: {
       availableAt: { lte: now },
@@ -46,6 +47,7 @@ async function claimJob() {
         { status: 'RETRY' },
         { status: 'RUNNING', lockedAt: { lt: staleBefore } },
       ],
+      attempts: { lt: maxAttempts },
     },
     orderBy: [{ availableAt: 'asc' }, { createdAt: 'asc' }],
   });

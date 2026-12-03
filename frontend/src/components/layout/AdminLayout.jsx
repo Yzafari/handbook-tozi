@@ -113,7 +113,7 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading }) {
           onClick={onLogout}
         >
           <LogOut className="size-4" />
-          خروج از حساب
+          خروج از همه دستگاه‌ها
         </Button>
       </div>
     </div>
@@ -136,7 +136,7 @@ export default function AdminLayout() {
       await logout();
       navigate('/login', { replace: true });
     } catch (error) {
-      toast.error(error?.message || 'خروج از حساب انجام نشد.');
+      toast.error(error?.message || 'خروج از همه دستگاه‌ها انجام نشد.');
     } finally {
       setLogoutLoading(false);
     }

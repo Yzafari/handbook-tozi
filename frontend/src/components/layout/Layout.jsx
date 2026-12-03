@@ -1,6 +1,7 @@
 import React from 'react';
 import { Outlet, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { PRODUCT_NAME } from '../../constants/product';
 
 const Layout = () => {
   const { user } = useAuth();
@@ -11,7 +12,7 @@ const Layout = () => {
       <header className="bg-white shadow-sm border-b border-gray-200">
         <nav className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link to="/" className="text-xl font-bold text-blue-600">
-            Grid Hand
+            {PRODUCT_NAME}
           </Link>
           <div className="flex items-center gap-6">
             <Link to="/" className="text-gray-600 hover:text-blue-600 transition-colors">خانه</Link>
@@ -38,7 +39,7 @@ const Layout = () => {
 
       {/* فوتر سایت */}
       <footer className="bg-white border-t border-gray-200 py-6 text-center text-gray-500 text-sm">
-        © {new Date().getFullYear()} Grid Hand. تمامی حقوق محفوظ است.
+        © {new Date().getFullYear()} {PRODUCT_NAME}. تمامی حقوق محفوظ است.
       </footer>
     </div>
   );

@@ -2,6 +2,15 @@
 # Prepares a local environment for docker compose.
 set -euo pipefail
 
+ENV_CREATED=false
+cleanup() {
+  if [ "$ENV_CREATED" = true ] && [ -f .env ]; then
+    rm -f .env
+    echo "Removed newly-created .env due to failure." >&2
+  fi
+}
+trap cleanup EXIT
+
 cd "$(dirname "$0")/.."
 
 CERTS_DIR="${CERTS_DIR:-certs}"
@@ -57,6 +66,7 @@ preflight_certs() {
 
 if [ ! -f .env ]; then
   cp .env.example .env
+  ENV_CREATED=true
   echo "Created .env from .env.example - fill in the secrets before starting."
   exit 1
 fi

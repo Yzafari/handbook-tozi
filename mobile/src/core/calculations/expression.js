@@ -9,7 +9,7 @@ export function normalizeExpression(value) {
   return String(value)
     .replace(/[۰-۹٠-٩]/g, digit => DIGITS[digit])
     .replace(/[٫·]/g, '.')
-    .replace(/٬/g, '')
+    .replace(/(\d)[٬](?=\d{3}(?!\d))/g, '$1')
     .replace(/(\d)[,،](?=\d{3}(?!\d))/g, '$1')
     .replace(/[×✕]/g, '*')
     .replace(/[÷]/g, '/')
@@ -57,9 +57,9 @@ function tokenize(input) {
       continue;
     }
 
-    const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(rest);
+    const number = /^(?:\d+(?:[.٬،]\d*)?|[.٬،]\d+)(?:e[+-]?\d+)?/i.exec(rest);
     if (number) {
-      tokens.push({ type: 'number', value: Number(number[0]) });
+      tokens.push({ type: 'number', value: Number(number[0].replace(/[٬،]/g, '.')) });
       index += number[0].length;
       continue;
     }
@@ -72,7 +72,7 @@ function tokenize(input) {
     }
 
     const char = source[index];
-    if (char === ',' || char === '،') {
+    if (char === ',' || char === '،' || char === '٬') {
       throw new Error('برای اعشار از نقطه یا ٫ استفاده کنید؛ ویرگول مجاز نیست');
     }
     if ('+-*/^()%'.includes(char)) {

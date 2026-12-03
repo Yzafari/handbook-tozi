@@ -34,7 +34,7 @@ export const registerHandler = asyncHandler(async (req, res) => {
 });
 
 export const loginHandler = asyncHandler(async (req, res) => {
-  const authResult = await login(req.body);
+  const authResult = await login(req.body, req);
   
   const { accessToken, refreshToken, user } = authResult;
 
@@ -66,4 +66,31 @@ export const changePasswordHandler = asyncHandler(async (req, res) => {
   // doing so lets any logged-in user change another account's password.
   await changePassword(req.user.id, req.body.currentPassword, req.body.newPassword, req);
   return ok(res, null, 'Password changed successfully');
+});
+
+export const deleteAccountHandler = asyncHandler(async (req, res) => {
+  await deleteAccount(req.user.id);
+  return ok(res, null, 'Account deletion completed');
+});
+
+export const exportAccountHandler = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      jobRole: true,
+      province: true,
+      phoneEncrypted: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+  if (!user) {
+    throw new Error('User not found');
+  }
+  return ok(res, user, 'Account data exported successfully');
 });

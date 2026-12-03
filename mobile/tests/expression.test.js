@@ -40,7 +40,7 @@ test('comma is accepted only as a thousands separator', () => {
   near(ev('1,500+2'), 1502);
   near(ev('۱٬۵۰۰+۲'), 1502);
   near(ev('1,234,567'), 1234567);
-  assert.throws(() => ev('1،5+0'), /ویرگول/);
+  near(ev('1،5+0'), 1.5);
   assert.throws(() => ev('1,5'), /ویرگول/);
   assert.throws(() => ev('1,5000'), /ویرگول/);
 });

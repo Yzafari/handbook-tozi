@@ -82,6 +82,7 @@ async function cleanupFinishedFiles() {
 async function claimJob() {
   const now = new Date();
   const staleBefore = new Date(now.getTime() - 10 * 60 * 1000);
+  const maxAttempts = process.env.OCR_WORKER_MAX_ATTEMPTS ? Number(process.env.OCR_WORKER_MAX_ATTEMPTS) : 5;
   const job = await prisma.ocrJob.findFirst({
     where: { availableAt: { lte: now }, OR: [
       { status: 'PENDING' },
@@ -90,7 +91,7 @@ async function claimJob() {
     ] },
     orderBy: [{ createdAt: 'asc' }],
   });
-  if (!job) return null;
+  if (!job || job.attempts >= maxAttempts) return null;
   const claimed = await prisma.ocrJob.updateMany({
     where: { id: job.id, status: job.status, ...(job.status === 'RUNNING' ? { lockedAt: { lt: staleBefore } } : {}) },
     data: { status: 'RUNNING', lockedAt: now, attempts: { increment: 1 }, errorMessage: null },

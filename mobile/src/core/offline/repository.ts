@@ -167,6 +167,20 @@ export async function listNotebookEntries(userId: string): Promise<Array<{ entry
     version: Number(row.version), serverVersion: Number(row.server_version), syncStatus: row.sync_status, updatedAt: row.updated_at }));
 }
 
+export async function deleteNotebookEntry(userId: string, entryId: string): Promise<void> {
+  const db = await getDatabase();
+  const localId = \`${userId}:${entryId}\`;
+  await db.runAsync(
+    `UPDATE notebook_entries SET sync_status='DELETED', updated_at=? WHERE entry_id=? AND owner_user_id=?`,
+    [new Date().toISOString(), localId, userId],
+  );
+  await db.runAsync(
+    `INSERT INTO outbox(operation_id,owner_user_id,module_name,entity_type,entity_id,operation,base_version,payload_json,status,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,'PENDING',?,?)`,
+    [randomUUID(), userId, 'notebook', 'NotebookEntry', entryId, 'DELETE', null, JSON.stringify({ entryId }), new Date().toISOString(), new Date().toISOString()],
+  );
+}
+
 export async function listFormDrafts(userId: string): Promise<Array<{ draftId: string; formType: string; payload: unknown; version: number; serverVersion: number; syncStatus: string; updatedAt: string }>> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<any>(

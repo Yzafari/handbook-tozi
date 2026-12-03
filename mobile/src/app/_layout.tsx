@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { ErrorBoundary } from '../core/components/ErrorBoundary';
 import { AuthProvider } from '../core/auth/AuthContext';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
@@ -60,7 +61,9 @@ export default function RootLayout() {
     <AppSettingsProvider>
       <ThemeProvider>
         <AuthProvider>
-          <AppNavigator />
+          <ErrorBoundary>
+            <AppNavigator />
+          </ErrorBoundary>
         </AuthProvider>
       </ThemeProvider>
     </AppSettingsProvider>

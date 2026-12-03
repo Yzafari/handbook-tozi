@@ -49,5 +49,6 @@
       "allowable_current": 500,
       "weight": 760
     }
-  ]
+  ],
+  "_note": "Dog and Hyena have identical cross-section (118.5 mm²) but Hyena is ~17% heavier due to higher steel core share. Steel source: IEC 61089 ACSR catalogue."
 }

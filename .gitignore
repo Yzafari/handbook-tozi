@@ -248,3 +248,11 @@ uploads
 uploads/
 **/uploads/
 .aider*
+
+# Mobile native build artifacts
+mobile/android/
+mobile/ios/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision

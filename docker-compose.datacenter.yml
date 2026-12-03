@@ -92,13 +92,14 @@ services:
       - allkeys-lru
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
       - handbook_redis_data:/data
       - ./certs:/usr/local/etc/redis/certs:ro
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --tls --cacert /usr/local/etc/redis/certs/root-ca.pem -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /usr/local/etc/redis/certs/root-ca.pem ping | grep -q PONG"]
       interval: 20s
       timeout: 5s
       retries: 5

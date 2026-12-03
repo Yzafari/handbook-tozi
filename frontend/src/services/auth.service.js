@@ -1,4 +1,4 @@
-import api, { unwrap } from './api.js';
+import api, { unwrap } from '../utils/api.js';
 
 export const register = (payload) =>
   unwrap(api.post('/auth/register', payload, { skipAuthRefresh: true }));

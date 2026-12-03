@@ -9,7 +9,7 @@ export const registerMobile = asyncHandler(async (req, res) => {
   // Sign the new account in immediately: the mobile client would otherwise
   // have to make a second request, and a failure between the two calls left a
   // freshly registered user without a usable session.
-  const result = await login({ email: req.body.email, password: req.body.password });
+  const result = await login({ email: req.body.email, password: req.body.password }, req);
   return created(res, {
     accessToken: result.accessToken,
     refreshToken: result.refreshToken,
@@ -19,7 +19,7 @@ export const registerMobile = asyncHandler(async (req, res) => {
 });
 
 export const loginMobile = asyncHandler(async (req, res) => {
-  const result = await login(req.body);
+  const result = await login(req.body, req);
   return ok(res, {
     accessToken: result.accessToken,
     refreshToken: result.refreshToken,
